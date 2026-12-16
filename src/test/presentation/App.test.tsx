@@ -15,13 +15,13 @@ describe('App', () => {
     expect(await screen.findAllByRole('article')).toHaveLength(2);
   });
 
-  it('starts with the initial state when store:v1 is corrupt', async () => {
+  it('starts with the initial state when store:v2 is corrupt', async () => {
     const storage = new MemoryStorage();
     storage.save(PERSISTENCE_KEY, '{corrupt');
     const container = createTestContainer({ storage });
     const store = createAppStore({ container });
     render(<App container={container} store={store} />);
-    expect(store.getState().checkout.selectedProductId).toBeNull();
+    expect(store.getState().checkout.selectedProduct).toBeNull();
     expect(await screen.findAllByRole('article')).toHaveLength(2);
   });
 

@@ -36,6 +36,12 @@
   overflow-wrap: anywhere;
 }
 
+.sku {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
 .description {
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);

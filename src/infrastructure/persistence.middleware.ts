@@ -1,8 +1,8 @@
 import type { Middleware } from '@reduxjs/toolkit';
 import type { StoragePort } from '@domain/ports';
 
-export const PERSISTENCE_KEY = 'store:v1';
-export const PERSISTENCE_VERSION = 1;
+export const PERSISTENCE_KEY = 'store:v2';
+export const PERSISTENCE_VERSION = 2;
 
 type Guard<T> = (value: unknown) => value is T;
 

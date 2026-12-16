@@ -1,5 +1,5 @@
-import { createAsyncThunk, createSelector, createSlice } from '@reduxjs/toolkit';
-import type { Product } from '@domain/product';
+import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
+import type { Page, PageMeta, Product, ProductQuery } from '@domain/product';
 import type { UseCases } from '@infrastructure/container';
 import type { RootState } from '@infrastructure/store';
 
@@ -9,14 +9,19 @@ export type ProductStatus = 'idle' | 'loading' | 'succeeded' | 'failed';
 
 export type ProductState = {
   items: Product[];
+  meta: PageMeta | null;
   status: ProductStatus;
   error: SerializedError | null;
+  /** Only the response of this request is applied; older ones are ignored. */
+  currentRequestId: string | null;
 };
 
 export const initialProductState: ProductState = {
   items: [],
+  meta: null,
   status: 'idle',
   error: null,
+  currentRequestId: null,
 };
 
 const createAppAsyncThunk = createAsyncThunk.withTypes<{
@@ -26,18 +31,14 @@ const createAppAsyncThunk = createAsyncThunk.withTypes<{
 }>();
 
 /** Translates the use case Result into fulfilled or rejectWithValue({ code, message }). */
-export const fetchProducts = createAppAsyncThunk<Product[], void>(
-  'product/fetchAll',
-  async (_, { extra, rejectWithValue }) => {
-    const result = await extra.getProducts.execute();
+export const fetchProducts = createAppAsyncThunk<Page<Product>, ProductQuery>(
+  'product/fetchPage',
+  async (query, { extra, rejectWithValue }) => {
+    const result = await extra.getProducts.execute(query);
     if (!result.ok) {
       return rejectWithValue({ code: result.error.code, message: result.error.message });
     }
     return result.value;
-  },
-  {
-    // Avoid duplicate requests while one is in flight (e.g. StrictMode double effects).
-    condition: (_, { getState }) => getState().product.status !== 'loading',
   },
 );
 
@@ -47,20 +48,26 @@ const productSlice = createSlice({
   reducers: {},
   extraReducers: (builder) => {
     builder
-      .addCase(fetchProducts.pending, (state) => {
+      .addCase(fetchProducts.pending, (state, action) => {
         state.status = 'loading';
         state.error = null;
+        state.currentRequestId = action.meta.requestId;
       })
       .addCase(fetchProducts.fulfilled, (state, action) => {
+        if (action.meta.requestId !== state.currentRequestId) return;
         state.status = 'succeeded';
-        state.items = action.payload;
+        state.items = action.payload.items;
+        state.meta = action.payload.meta;
+        state.currentRequestId = null;
       })
       .addCase(fetchProducts.rejected, (state, action) => {
+        if (action.meta.requestId !== state.currentRequestId) return;
         state.status = 'failed';
         state.error = action.payload ?? {
           code: 'UNEXPECTED_ERROR',
           message: action.error.message ?? 'Ocurrió un error inesperado.',
         };
+        state.currentRequestId = null;
       });
   },
 });
@@ -68,10 +75,6 @@ const productSlice = createSlice({
 export const productReducer = productSlice.reducer;
 
 export const selectProducts = (state: RootState) => state.product.items;
+export const selectProductMeta = (state: RootState) => state.product.meta;
 export const selectProductStatus = (state: RootState) => state.product.status;
 export const selectProductError = (state: RootState) => state.product.error;
-
-export const selectProductById = createSelector(
-  [selectProducts, (_: RootState, id: string | null) => id],
-  (products, id) => (id === null ? undefined : products.find((product) => product.id === id)),
-);

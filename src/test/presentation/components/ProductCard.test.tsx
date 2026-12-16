@@ -4,8 +4,13 @@ import { buildProduct } from '../../fixtures';
 import { ProductCard, ProductCardSkeleton } from '@presentation/components/ProductCard';
 
 describe('ProductCard', () => {
-  it('shows image, name, description, COP price and available units', () => {
-    const product = buildProduct({ name: 'Teclado', description: 'Mecánico', stock: 4 });
+  it('shows image, name, SKU, description, COP price and available units', () => {
+    const product = buildProduct({
+      name: 'Teclado',
+      sku: 'CAM-001',
+      description: 'Mecánico',
+      stock: 4,
+    });
     render(<ProductCard product={product} onPay={jest.fn()} />);
 
     const image = screen.getByRole('img', { name: 'Teclado' });
@@ -14,6 +19,7 @@ describe('ProductCard', () => {
     expect(image).toHaveAttribute('height', '300');
     expect(image).toHaveAttribute('src', product.imageUrl);
     expect(screen.getByRole('heading', { name: 'Teclado' })).toBeInTheDocument();
+    expect(screen.getByText('SKU: CAM-001')).toBeInTheDocument();
     expect(screen.getByText('Mecánico')).toBeInTheDocument();
     expect(screen.getByText(/\$\s150\.000/)).toBeInTheDocument();
     expect(screen.getByText('4 unidades disponibles')).toBeInTheDocument();

@@ -1,8 +1,8 @@
 import { type DomainError, UnexpectedError } from '@domain/errors';
 import { Result } from '@domain/result';
 import type { HttpClient } from '@domain/ports';
-import type { Product, ProductRepository } from '@domain/product';
-import { isProductDto, type ProductDto, toProduct } from './product.mapper';
+import type { Page, Product, ProductQuery, ProductRepository } from '@domain/product';
+import { isProductPageDto, toProductPage } from './product.mapper';
 
 export const PRODUCTS_PATH = '/products';
 
@@ -13,13 +13,14 @@ export class HttpProductRepository implements ProductRepository {
     this.http = http;
   }
 
-  async findAll(): Promise<Result<Product[], DomainError>> {
-    const response = await this.http.get<unknown>(PRODUCTS_PATH);
+  /** `limit` is never sent: the backend default (5) applies. */
+  async findPage({ page, filter }: ProductQuery): Promise<Result<Page<Product>, DomainError>> {
+    const response = await this.http.get<unknown>(PRODUCTS_PATH, { page, filter });
     return Result.flatMap(response, (body) => {
-      if (!Array.isArray(body) || !body.every(isProductDto)) {
+      if (!isProductPageDto(body)) {
         return Result.fail(new UnexpectedError('La respuesta de productos no es válida.'));
       }
-      return Result.ok((body as ProductDto[]).map(toProduct));
+      return Result.ok(toProductPage(body));
     });
   }
 }

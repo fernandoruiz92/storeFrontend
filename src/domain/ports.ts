@@ -8,7 +8,10 @@ export interface StoragePort {
   remove(key: string): void;
 }
 
+/** Query string parameters. Entries whose value is undefined are not sent. */
+export type QueryParams = Record<string, string | number | undefined>;
+
 /** Port for HTTP access. Adapters never throw: failures come back as DomainError. */
 export interface HttpClient {
-  get<T>(path: string): Promise<Result<T, DomainError>>;
+  get<T>(path: string, params?: QueryParams): Promise<Result<T, DomainError>>;
 }
