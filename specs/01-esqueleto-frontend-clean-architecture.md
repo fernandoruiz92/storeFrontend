@@ -1,9 +1,9 @@
 # SPEC 01 — Esqueleto del frontend React con arquitectura limpia, Redux e inyección de dependencias
 
-> **Status:** Aprobado
+> **Status:** Implementado
 > **Depends on:** —
 > **Date:** 2026-12-16
-> **Objective:** Crear el proyecto `storeFrontend` en React + TypeScript con capas `domain`, `application`, `infrastructure` y `presentation` por módulo, un contenedor de inyección de dependencias manual, Redux Toolkit con persistencia en localStorage y la página de catálogo de productos como módulo de referencia.
+> **Objective:** Crear el proyecto `storeFrontend` en React + TypeScript con capas `domain`, `application`, `infrastructure` y `presentation` globales, un contenedor de inyección de dependencias manual, Redux Toolkit con persistencia en localStorage y la página de catálogo de productos como módulo de referencia.
 
 ## Por qué existe esta spec
 
@@ -19,15 +19,15 @@ La dependencia del backend se resuelve con inyección: un adapter HTTP real y un
 
 - Proyecto Vite en `C:\personal\storeFrontend` con Node 22, npm, React 18, TypeScript estricto, ESLint y Prettier.
 - Repositorio git propio con `.gitignore` (incluye `.env` y `.env.local`) y `.nvmrc`.
-- Estructura por módulo: `src/modules/<modulo>/{domain,application,infrastructure,presentation}` más `src/shared`, `src/di`, `src/app`, `src/config` y `src/styles`.
-- Path aliases `@app/*`, `@di/*`, `@shared/*`, `@modules/*`, `@config/*` en `tsconfig.json`, Vite y Jest.
-- Tipo `Result<T, E>` propio para ROP en `src/shared/domain/result.ts`.
+- Cuatro carpetas globales `src/{domain,application,infrastructure,presentation}`, sin carpetas por módulo, agrupando en un archivo las piezas pequeñas relacionadas. La configuración global va fuera de las capas: `src/config` (env tipado) y en la raíz `.env*` y configs de herramientas.
+- Path aliases `@domain/*`, `@application/*`, `@infrastructure/*`, `@presentation/*`, `@config/*` en `tsconfig.app.json`, Vite y Jest.
+- Tipo `Result<T, E>` propio para ROP en `src/domain/result.ts`.
 - Errores de dominio tipados del frontend: `NetworkError`, `NotFoundError`, `UnexpectedError`.
 - Configuración tipada en `src/config/env.ts`, único archivo que lee `import.meta.env`.
 - `.env.example` con todas las variables.
 - Cliente HTTP: puerto `HttpClient` y adapter `AxiosHttpClient` con base URL, timeout y mapeo de errores a `DomainError`.
 - Persistencia: puerto `StoragePort`, adapter `LocalStorageAdapter`, middleware de guardado y rehidratación con clave versionada y lista blanca de slices.
-- Contenedor DI manual en `src/di/container.ts` (composition root).
+- Contenedor DI manual en `src/infrastructure/container.ts` (composition root).
 - Entrega de dependencias: casos de uso a los thunks vía `extraArgument` de Redux y a los componentes vía `DependenciesContext`.
 - Store Redux Toolkit creado por fábrica `createAppStore` para poder inyectar dependencias en tests.
 - React Router con rutas `/` (catálogo) y `/checkout` (placeholder).
@@ -35,7 +35,7 @@ La dependencia del backend se resuelve con inyección: un adapter HTTP real y un
   - `domain`: entidad `Product` y puerto `ProductRepository`.
   - `application`: `GetProductsUseCase`.
   - `infrastructure`: `HttpProductRepository` contra `GET /api/v1/products` e `InMemoryProductRepository` con productos dummy.
-  - `presentation`: slice, thunk, selectores, `ProductListPage`, `ProductCard` y `ProductCardSkeleton`.
+  - `presentation`: slice, thunk, selectores, `ProductListPage`, `ProductCard` (con `ProductCardSkeleton` en el mismo archivo).
 - Estados de la página de catálogo: cargando (skeleton), error con botón "Reintentar", vacío y con datos.
 - Botón "Pagar con tarjeta" en cada producto: deshabilitado si `stock === 0`; al pulsar guarda `selectedProductId` en Redux y navega a `/checkout`.
 - Slice mínimo `checkout` con solo `selectedProductId`, persistido en localStorage.
@@ -77,7 +77,7 @@ type ProductDto = {
 Dominio:
 
 ```ts
-// src/modules/product/domain/product.ts
+// src/domain/product.ts
 type Product = {
   id: string;
   name: string;
@@ -88,7 +88,7 @@ type Product = {
 };
 // helper puro: isAvailable(product) => product.stock > 0
 
-// src/modules/product/domain/ports/product.repository.ts
+// src/domain/product.ts (mismo archivo)
 interface ProductRepository {
   findAll(): Promise<Result<Product[], DomainError>>;
 }
@@ -97,20 +97,20 @@ interface ProductRepository {
 Compartido:
 
 ```ts
-// src/shared/domain/result.ts
+// src/domain/result.ts
 type Result<T, E extends DomainError = DomainError> = Ok<T> | Fail<E>;
 // API: Result.ok, Result.fail, isOk, isFail, map, flatMap (sync y async), mapError, match
 
-// src/shared/domain/errors/
+// src/domain/errors.ts
 abstract class DomainError { code: string; message: string; }
 class NetworkError extends DomainError {}    // sin respuesta, timeout o 5xx
 class NotFoundError extends DomainError {}   // 404
 class UnexpectedError extends DomainError {} // cualquier otro caso
 
-// src/shared/infrastructure/http/http-client.ts
+// src/domain/ports.ts
 interface HttpClient { get<T>(path: string): Promise<Result<T, DomainError>>; }
 
-// src/shared/application/ports/storage.port.ts
+// src/domain/ports.ts
 interface StoragePort {
   load<T>(key: string): T | undefined;
   save<T>(key: string, value: T): void;
@@ -121,7 +121,7 @@ interface StoragePort {
 Contenedor DI:
 
 ```ts
-// src/di/container.ts
+// src/infrastructure/container.ts
 type Container = {
   useCases: { getProducts: GetProductsUseCase };
   storage: StoragePort;
@@ -169,60 +169,42 @@ Estructura de carpetas objetivo:
 storeFrontend/
 ├── src/
 │   ├── main.tsx
-│   ├── app/
-│   │   ├── App.tsx
-│   │   ├── router.tsx
-│   │   ├── store.ts            // createAppStore, RootState, AppDispatch
-│   │   └── hooks.ts            // useAppDispatch, useAppSelector
-│   ├── config/
-│   │   └── env.ts
-│   ├── di/
-│   │   ├── container.ts
-│   │   └── DependenciesContext.tsx
-│   ├── shared/
-│   │   ├── domain/
-│   │   │   ├── result.ts
-│   │   │   └── errors/
-│   │   ├── application/
-│   │   │   └── ports/storage.port.ts
-│   │   ├── infrastructure/
-│   │   │   ├── http/
-│   │   │   │   ├── http-client.ts
-│   │   │   │   └── axios-http-client.ts
-│   │   │   └── storage/
-│   │   │       ├── local-storage.adapter.ts
-│   │   │       └── persistence.middleware.ts
-│   │   └── presentation/
-│   │       └── utils/format-money.ts
-│   ├── modules/
-│   │   ├── product/
-│   │   │   ├── domain/
-│   │   │   │   ├── product.ts
-│   │   │   │   └── ports/product.repository.ts
-│   │   │   ├── application/
-│   │   │   │   └── get-products.use-case.ts
-│   │   │   ├── infrastructure/
-│   │   │   │   ├── product.dto.ts
-│   │   │   │   ├── product.mapper.ts
-│   │   │   │   ├── http-product.repository.ts
-│   │   │   │   └── in-memory-product.repository.ts
-│   │   │   └── presentation/
-│   │   │       ├── state/
-│   │   │       │   ├── product.slice.ts
-│   │   │       │   ├── product.thunks.ts
-│   │   │       │   └── product.selectors.ts
-│   │   │       ├── pages/ProductListPage.tsx
-│   │   │       └── components/
-│   │   │           ├── ProductCard.tsx
-│   │   │           ├── ProductCard.module.css
-│   │   │           └── ProductCardSkeleton.tsx
-│   │   └── checkout/
-│   │       └── presentation/
-│   │           ├── state/checkout.slice.ts
-│   │           └── pages/CheckoutPlaceholderPage.tsx
-│   ├── styles/
-│   │   ├── tokens.css
-│   │   └── global.css
+│   ├── config/                 // fuera de las capas: env tipado
+│   │   ├── env.ts
+│   │   └── app-env.ts
+│   ├── domain/
+│   │   ├── result.ts
+│   │   ├── errors.ts           // DomainError + NetworkError, NotFoundError, UnexpectedError
+│   │   ├── product.ts          // Product, isAvailable, ProductRepository
+│   │   └── ports.ts            // StoragePort, HttpClient
+│   ├── application/
+│   │   └── get-products.use-case.ts
+│   ├── infrastructure/
+│   │   ├── axios-http-client.ts
+│   │   ├── product.mapper.ts   // ProductDto + mapper
+│   │   ├── http-product.repository.ts
+│   │   ├── in-memory-product.repository.ts
+│   │   ├── local-storage.adapter.ts
+│   │   ├── persistence.middleware.ts
+│   │   ├── container.ts        // composition root
+│   │   └── store.ts            // createAppStore, RootState, AppDispatch
+│   ├── presentation/
+│   │   ├── App.tsx             // App + rutas + layout
+│   │   ├── DependenciesContext.tsx
+│   │   ├── hooks.ts            // useAppDispatch, useAppSelector
+│   │   ├── format-money.ts
+│   │   ├── state/
+│   │   │   ├── product.slice.ts   // slice + fetchProducts + selectores
+│   │   │   └── checkout.slice.ts
+│   │   ├── components/
+│   │   │   ├── ProductCard.tsx    // ProductCard + ProductCardSkeleton
+│   │   │   └── ProductCard.module.css
+│   │   ├── pages/
+│   │   │   ├── ProductListPage.tsx
+│   │   │   └── CheckoutPage.tsx
+│   │   └── styles/
+│   │       ├── tokens.css
+│   │       └── global.css
 │   └── test/
 │       └── render-with-providers.tsx
 ├── public/images/
@@ -240,10 +222,10 @@ Convenciones:
 - `application` depende solo de `domain` y de puertos.
 - `infrastructure` implementa puertos y convierte DTO a entidades con mappers.
 - `presentation` contiene React, Redux (slices, thunks, selectores) y CSS. Nunca importa `infrastructure`.
-- Solo `src/di/container.ts` instancia adapters y casos de uso.
+- Solo `src/infrastructure/container.ts` instancia adapters y casos de uso.
 - Los casos de uso devuelven `Result` y nunca lanzan errores de negocio.
 - Los thunks traducen `Result` a `fulfilled` o `rejectWithValue({ code, message })`.
-- Los tests unitarios viven junto al archivo: `*.test.ts` / `*.test.tsx`.
+- Los tests unitarios viven en `src/test/`, replicando la estructura de capas: `*.test.ts` / `*.test.tsx`.
 
 ## Implementation plan
 
@@ -251,16 +233,16 @@ Convenciones:
 2. Activar `strict` en `tsconfig`, configurar ESLint + Prettier y los path aliases en `tsconfig.json` y `vite.config.ts`. Verificar: `npm run build` y `npm run lint` pasan.
 3. Configurar Jest con `jsdom`, `@swc/jest` o `ts-jest`, React Testing Library, `identity-obj-proxy` para CSS Modules y los mismos aliases en `moduleNameMapper`. `coverageThreshold.global` en 80 y `collectCoverageFrom` excluyendo `main.tsx`, `*.d.ts` y archivos solo de tipos. Añadir un test trivial. Verificar: `npm test` pasa.
 4. Crear `src/config/env.ts` que lee y valida `import.meta.env` y exporta `AppEnv`. En Jest, mapear este módulo a un mock. Crear `.env.example`. Tests de la validación.
-5. Crear `src/shared/domain/result.ts` y `src/shared/domain/errors/` con sus tests (ok, fail, map, flatMap sync y async, mapError, match).
+5. Crear `src/domain/result.ts` y `src/domain/errors.ts` con sus tests (ok, fail, map, flatMap sync y async, mapError, match).
 6. Crear el puerto `HttpClient` y `AxiosHttpClient` con base URL y timeout desde `AppEnv`. Mapear: sin respuesta o timeout a `NetworkError`, 404 a `NotFoundError`, 5xx a `NetworkError`, resto a `UnexpectedError`. Tests con axios mockeado.
 7. Crear `StoragePort`, `LocalStorageAdapter` (tolera `localStorage` no disponible y JSON inválido) y `persistence.middleware.ts` con clave `store:v1` y lista blanca. Tests de guardado, carga, JSON corrupto y versión distinta.
 8. Crear el dominio de `product`: `Product`, `isAvailable` y `ProductRepository`. Crear `GetProductsUseCase` que devuelve `Result<Product[], DomainError>`. Tests del caso de uso con repositorio mock.
-9. Crear `product.dto.ts`, `product.mapper.ts`, `HttpProductRepository` (usa `HttpClient`) e `InMemoryProductRepository` con al menos 4 productos dummy, uno con `stock: 0`. Tests de ambos adapters y del mapper.
-10. Crear `src/di/container.ts` con `createContainer(env)` y `DependenciesContext.tsx` con `DependenciesProvider` y `useDependencies`. Tests: con `useMockApi` true devuelve el adapter en memoria; con false, el HTTP.
-11. Crear `src/app/store.ts` con `createAppStore({ container, preloadedState? })`, slices `product` y `checkout`, `extraArgument` con los casos de uso, middleware de persistencia y rehidratación desde `StoragePort`. Crear `hooks.ts`. Crear `product.thunks.ts` (`fetchProducts`), `product.selectors.ts` y `checkout.slice.ts` (`selectProduct`, `clearSelection`). Tests de reducers, thunk (éxito y fallo) y selectores.
+9. Crear `product.mapper.ts` (DTO + mapper), `HttpProductRepository` (usa `HttpClient`) e `InMemoryProductRepository` con al menos 4 productos dummy, uno con `stock: 0`. Tests de ambos adapters y del mapper.
+10. Crear `src/infrastructure/container.ts` con `createContainer(env)` y `DependenciesContext.tsx` con `DependenciesProvider` y `useDependencies`. Tests: con `useMockApi` true devuelve el adapter en memoria; con false, el HTTP.
+11. Crear `src/infrastructure/store.ts` con `createAppStore({ container, preloadedState? })`, slices `product` y `checkout`, `extraArgument` con los casos de uso, middleware de persistencia y rehidratación desde `StoragePort`. Crear `hooks.ts`. Crear `product.slice.ts` (slice, `fetchProducts` y selectores) y `checkout.slice.ts` (`selectProduct`, `clearSelection`). Tests de reducers, thunk (éxito y fallo) y selectores.
 12. Crear `src/test/render-with-providers.tsx` que monta store, `DependenciesProvider` y router con un contenedor de test.
 13. Crear `tokens.css` y `global.css` (reset, tipografía, colores, espaciado, breakpoints mobile-first). Crear `ProductCard`, `ProductCardSkeleton` y `format-money.ts` (`Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP' })`). Tests de los componentes y del formateo.
-14. Crear `ProductListPage` con los cuatro estados (cargando, error con "Reintentar", vacío, datos) en grid de 1 columna en móvil y más columnas en pantallas anchas. Crear `CheckoutPlaceholderPage`. Configurar `router.tsx`, `App.tsx` y `main.tsx`. Tests de página: cada estado, reintento, botón deshabilitado sin stock, navegación a `/checkout` y redirección a `/` sin selección.
+14. Crear `ProductListPage` con los cuatro estados (cargando, error con "Reintentar", vacío, datos) en grid de 1 columna en móvil y más columnas en pantallas anchas. Crear `CheckoutPage`. Configurar `App.tsx` (rutas y layout) y `main.tsx`. Tests de página: cada estado, reintento, botón deshabilitado sin stock, navegación a `/checkout` y redirección a `/` sin selección.
 15. Escribir `README.md`: descripción, requisitos, capas y reglas de dependencia, explicación del contenedor DI y cómo cambiar de adapter, persistencia, variables, comandos (`dev`, `build`, `lint`, `test`, `test:cov`) y resultados de cobertura.
 
 ## Acceptance criteria
@@ -270,9 +252,9 @@ Convenciones:
 - [ ] `npm run build` termina sin errores con `strict: true`.
 - [ ] `npm run lint` termina sin errores.
 - [ ] `npm run test:cov` pasa y la cobertura global es ≥ 80% en líneas, ramas, funciones y sentencias.
-- [ ] Ningún archivo en `src/modules/*/domain`, `src/modules/*/application`, `src/shared/domain` ni `src/shared/application` importa `react`, `@reduxjs/toolkit`, `react-redux` ni `axios`.
-- [ ] Ningún archivo en `src/modules/*/presentation` importa desde `infrastructure`.
-- [ ] Solo `src/di/container.ts` contiene `new HttpProductRepository`, `new InMemoryProductRepository`, `new AxiosHttpClient` y `new LocalStorageAdapter` fuera de los tests.
+- [ ] Ningún archivo en `src/domain` ni `src/application` importa `react`, `@reduxjs/toolkit`, `react-redux` ni `axios`.
+- [ ] Ningún archivo en `src/presentation` importa valores desde `infrastructure` (solo tipos como `RootState` y `Container`).
+- [ ] Solo `src/infrastructure/container.ts` contiene `new HttpProductRepository`, `new InMemoryProductRepository`, `new AxiosHttpClient` y `new LocalStorageAdapter` fuera de los tests.
 - [ ] Solo `src/config/env.ts` lee `import.meta.env`.
 - [ ] `GetProductsUseCase` devuelve `Result` y no lanza excepciones.
 - [ ] Con `VITE_USE_MOCK_API=true`, `npm run dev` muestra en `/` el catálogo dummy sin backend.
@@ -299,10 +281,10 @@ Convenciones:
 - **No:** Create React App. Está deprecado.
 - **Sí:** Jest + React Testing Library. La prueba pide Jest explícitamente.
 - **No:** Vitest. Encaja mejor con Vite, pero incumple el requisito literal.
-- **Sí:** cuatro capas por módulo (`domain`, `application`, `infrastructure`, `presentation`). Mismo patrón que el backend; el dominio queda libre de React y Redux.
-- **No:** tres capas globales. Se enreda al crecer.
+- **Sí:** cuatro capas globales (`domain`, `application`, `infrastructure`, `presentation`) y archivos pequeños agrupados. Menos carpetas y archivos; el dominio sigue libre de React y Redux. `container.ts` y `store.ts` viven en `infrastructure` como composition root.
+- **No:** capas por módulo (`src/modules/<modulo>/...`) ni carpeta `shared`. Demasiados archivos y carpetas para el tamaño del proyecto.
 - **Sí:** Redux (slices, thunks, selectores) en `presentation`. Redux es un detalle de UI; los casos de uso quedan en TypeScript puro y testeables sin store.
-- **Sí:** contenedor DI manual en `src/di/container.ts`. Sin dependencias, explícito y fácil de sustituir en tests.
+- **Sí:** contenedor DI manual en `src/infrastructure/container.ts`. Sin dependencias, explícito y fácil de sustituir en tests.
 - **No:** InversifyJS ni tsyringe. Requieren decoradores y `reflect-metadata` sin aportar nada a este tamaño.
 - **Sí:** casos de uso a los thunks vía `extraArgument` y a los componentes vía `DependenciesContext`. Los thunks no importan adapters.
 - **Sí:** `createAppStore` como fábrica. Cada test crea su store con un contenedor falso.
@@ -318,7 +300,7 @@ Convenciones:
 - **Sí:** slice `checkout` mínimo con `selectedProductId`. Permite probar la persistencia de punta a punta sin adelantar la spec de checkout.
 - **Sí:** CSS Modules + variables CSS, mobile-first, flexbox/grid. Sin dependencias y suma al bonus de CSS.
 - **No:** Tailwind ni MUI. Demuestran menos CSS propio; MUI además pesa más.
-- **Sí:** `import.meta.env` solo en `src/config/env.ts`. Jest no entiende `import.meta`; aislarlo permite mockearlo.
+- **Sí:** configuración global fuera de las capas (`src/config`, `.env*` y configs en la raíz). `import.meta.env` solo en `src/config/env.ts`. Jest no entiende `import.meta`; aislarlo permite mockearlo.
 - **No:** despliegue en esta spec. Va en su propia spec junto con cabeceras de seguridad del hosting.
 
 ## Risks

@@ -1,0 +1,143 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+}
+
+.media {
+  aspect-ratio: 4 / 3;
+  max-height: var(--image-max-height);
+  overflow: hidden;
+  background: var(--color-skeleton);
+}
+
+.image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+}
+
+.name {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  overflow-wrap: anywhere;
+}
+
+.description {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: auto;
+  padding-top: var(--space-2);
+}
+
+.price {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+}
+
+.stock {
+  font-size: var(--font-size-sm);
+  color: var(--color-success);
+}
+
+.stockOut {
+  color: var(--color-danger);
+}
+
+.button {
+  width: 100%;
+  min-height: var(--touch-target);
+  padding: var(--space-2) var(--space-4);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-on-primary);
+  cursor: pointer;
+  background: var(--color-primary);
+  border: 0;
+  border-radius: var(--radius-sm);
+  transition: background-color 150ms ease;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+}
+
+.button:disabled {
+  color: var(--color-disabled-text);
+  cursor: not-allowed;
+  background: var(--color-disabled-bg);
+}
+
+/* Skeleton */
+.skeletonBlock {
+  background: linear-gradient(
+    90deg,
+    var(--color-skeleton) 25%,
+    var(--color-skeleton-shine) 50%,
+    var(--color-skeleton) 75%
+  );
+  background-size: 200% 100%;
+  border-radius: var(--radius-sm);
+  animation: shimmer 1.2s ease-in-out infinite;
+}
+
+.skeletonMedia {
+  composes: skeletonBlock;
+  aspect-ratio: 4 / 3;
+  max-height: var(--image-max-height);
+  border-radius: 0;
+}
+
+.skeletonLine {
+  composes: skeletonBlock;
+  height: 1rem;
+}
+
+.skeletonTitle {
+  composes: skeletonBlock;
+  width: 70%;
+  height: 1.5rem;
+}
+
+.skeletonShort {
+  composes: skeletonBlock;
+  width: 45%;
+  height: 1rem;
+}
+
+.skeletonButton {
+  composes: skeletonBlock;
+  height: var(--touch-target);
+  margin-top: auto;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+
+  to {
+    background-position: -200% 0;
+  }
+}

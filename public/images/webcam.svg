@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300" role="img" aria-label="Cámara web">
+  <rect width="400" height="300" fill="#495057"/>
+  <circle cx="200" cy="135" r="62" fill="#ffffff" fill-opacity="0.25"/>
+  <text x="200" y="250" font-family="system-ui, sans-serif" font-size="26" font-weight="700" fill="#ffffff" text-anchor="middle">Cámara web</text>
+</svg>
