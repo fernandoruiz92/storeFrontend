@@ -36,6 +36,7 @@ export function ProductCard({ product, onPay }: ProductCardProps) {
         <h2 id={titleId} className={styles.name}>
           {product.name}
         </h2>
+        <p className={styles.sku}>SKU: {product.sku}</p>
         <p className={styles.description}>{product.description}</p>
         <div className={styles.meta}>
           <span className={styles.price}>{formatMoney(product.price)}</span>

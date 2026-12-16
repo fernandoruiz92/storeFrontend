@@ -1,20 +1,18 @@
-import { isAvailable, type Product } from '@domain/product';
-
-const product = (stock: number): Product => ({
-  id: '1',
-  name: 'P',
-  description: 'D',
-  price: { amountInCents: 100, currency: 'COP' },
-  stock,
-  imageUrl: '/p.svg',
-});
+import { isAvailable, MAX_FILTER_LENGTH } from '@domain/product';
+import { buildProduct } from '../fixtures';
 
 describe('isAvailable', () => {
   it('is true when there is stock', () => {
-    expect(isAvailable(product(1))).toBe(true);
+    expect(isAvailable(buildProduct({ stock: 1 }))).toBe(true);
   });
 
   it('is false when stock is zero', () => {
-    expect(isAvailable(product(0))).toBe(false);
+    expect(isAvailable(buildProduct({ stock: 0 }))).toBe(false);
+  });
+});
+
+describe('MAX_FILTER_LENGTH', () => {
+  it('matches the backend limit', () => {
+    expect(MAX_FILTER_LENGTH).toBe(200);
   });
 });

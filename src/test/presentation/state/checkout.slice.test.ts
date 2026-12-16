@@ -5,30 +5,56 @@ import {
   initialCheckoutState,
   isCheckoutState,
   selectProduct,
-  selectSelectedProductId,
+  selectSelectedProduct,
 } from '@presentation/state/checkout.slice';
+import { buildProduct } from '../../fixtures';
+
+const product = buildProduct();
 
 describe('checkout slice', () => {
-  it('selects and clears a product', () => {
-    const selected = checkoutReducer(initialCheckoutState, selectProduct('p-1'));
-    expect(selected.selectedProductId).toBe('p-1');
+  it('stores a copy of the selected product and clears it', () => {
+    const selected = checkoutReducer(initialCheckoutState, selectProduct(product));
+    expect(selected.selectedProduct).toEqual(product);
     expect(checkoutReducer(selected, clearSelection())).toEqual(initialCheckoutState);
   });
 
-  it('selectSelectedProductId reads the id', () => {
-    const state = { checkout: { selectedProductId: 'x' } } as RootState;
-    expect(selectSelectedProductId(state)).toBe('x');
+  it('selectSelectedProduct reads the product', () => {
+    const state = { checkout: { selectedProduct: product } } as RootState;
+    expect(selectSelectedProduct(state)).toBe(product);
   });
 
   it.each([
-    [{ selectedProductId: null }, true],
-    [{ selectedProductId: 'p-1' }, true],
-    [{ selectedProductId: '' }, false],
-    [{ selectedProductId: 5 }, false],
-    [{}, false],
-    [null, false],
-    ['x', false],
-  ])('isCheckoutState(%p) is %p', (value, expected) => {
+    ['no selection', { selectedProduct: null }, true],
+    ['a valid product', { selectedProduct: product }, true],
+    ['a product with stock 0', { selectedProduct: { ...product, stock: 0 } }, true],
+    ['the v1 shape', { selectedProductId: 'p-1' }, false],
+    ['an empty object', {}, false],
+    ['null', null, false],
+    ['a string', 'x', false],
+    ['a product id string', { selectedProduct: 'p-1' }, false],
+    ['missing sku', { selectedProduct: { ...product, sku: undefined } }, false],
+    ['empty id', { selectedProduct: { ...product, id: '' } }, false],
+    ['missing name', { selectedProduct: { ...product, name: '' } }, false],
+    ['non string description', { selectedProduct: { ...product, description: 1 } }, false],
+    ['missing price', { selectedProduct: { ...product, price: undefined } }, false],
+    [
+      'price without amount',
+      { selectedProduct: { ...product, price: { currency: 'COP' } } },
+      false,
+    ],
+    [
+      'decimal amount',
+      { selectedProduct: { ...product, price: { amount: 1.5, currency: 'COP' } } },
+      false,
+    ],
+    [
+      'other currency',
+      { selectedProduct: { ...product, price: { amount: 1, currency: 'USD' } } },
+      false,
+    ],
+    ['negative stock', { selectedProduct: { ...product, stock: -1 } }, false],
+    ['missing image', { selectedProduct: { ...product, imageUrl: '' } }, false],
+  ])('isCheckoutState with %s is %p', (_label, value, expected) => {
     expect(isCheckoutState(value)).toBe(expected);
   });
 });

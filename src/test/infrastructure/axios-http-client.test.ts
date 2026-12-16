@@ -42,7 +42,14 @@ describe('AxiosHttpClient', () => {
     get.mockResolvedValue({ data: [{ id: '1' }] });
     const client = new AxiosHttpClient({ apiBaseUrl: 'http://api.test', httpTimeoutMs: 1000 });
     await expect(client.get('/products')).resolves.toEqual({ ok: true, value: [{ id: '1' }] });
-    expect(get).toHaveBeenCalledWith('/products');
+    expect(get).toHaveBeenCalledWith('/products', { params: {} });
+  });
+
+  it('passes query params to axios and omits undefined values', async () => {
+    get.mockResolvedValue({ data: {} });
+    const client = new AxiosHttpClient({ apiBaseUrl: 'http://api.test', httpTimeoutMs: 1000 });
+    await client.get('/products', { page: 2, filter: 'camisa', limit: undefined });
+    expect(get).toHaveBeenCalledWith('/products', { params: { page: 2, filter: 'camisa' } });
   });
 
   it.each([
@@ -56,7 +63,7 @@ describe('AxiosHttpClient', () => {
   ])('maps %s to a failed Result', async (_label, error, code) => {
     get.mockRejectedValue(error);
     const client = new AxiosHttpClient({ apiBaseUrl: 'http://api.test', httpTimeoutMs: 1000 });
-    const result = await client.get('/products');
+    const result = await client.get('/products', { page: 1 });
     expect(result.ok).toBe(false);
     expect(!result.ok && result.error.code).toBe(code);
   });

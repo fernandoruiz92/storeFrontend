@@ -1,6 +1,5 @@
 export type AppEnv = {
   apiBaseUrl: string;
-  useMockApi: boolean;
   httpTimeoutMs: number;
 };
 
@@ -20,13 +19,6 @@ function readString(raw: RawEnv, key: string): string | undefined {
   if (value === undefined) return undefined;
   const text = String(value).trim();
   return text === '' ? undefined : text;
-}
-
-function parseBoolean(raw: RawEnv, key: string): boolean {
-  const value = readString(raw, key);
-  if (value === 'true') return true;
-  if (value === 'false') return false;
-  throw new InvalidEnvError(`${key} must be "true" or "false" (got "${value ?? ''}").`);
 }
 
 function parseUrl(raw: RawEnv, key: string): string {
@@ -61,7 +53,6 @@ function parsePositiveInt(raw: RawEnv, key: string, fallback: number): number {
 export function parseEnv(raw: RawEnv): AppEnv {
   return {
     apiBaseUrl: parseUrl(raw, 'VITE_API_BASE_URL'),
-    useMockApi: parseBoolean(raw, 'VITE_USE_MOCK_API'),
     httpTimeoutMs: parsePositiveInt(raw, 'VITE_HTTP_TIMEOUT_MS', DEFAULT_HTTP_TIMEOUT_MS),
   };
 }
