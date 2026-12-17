@@ -2,10 +2,16 @@ import type { Money, Product } from './product';
 
 export type CardBrand = 'VISA' | 'MASTERCARD';
 
+export type LegalIdType = 'CC' | 'CE' | 'NIT' | 'PP';
+
 export type CardForm = {
   /** Digits only, no spaces, at most 16. */
   number: string;
+  /** 5 to 60 letters and spaces. */
   holder: string;
+  /** Identification of the holder. '' = not chosen yet. */
+  legalIdType: LegalIdType | '';
+  legalId: string;
   /** "MM/AA". */
   expiry: string;
   /** 3 digits. */
@@ -20,8 +26,6 @@ export type DeliveryForm = {
   address: string;
   city: string;
   department: string;
-  /** Optional, may be ''. */
-  notes: string;
 };
 
 /** Spanish error message per invalid field. An empty object means the form is valid. */
@@ -40,14 +44,30 @@ export const SHIPPING_FEE: Money = { amount: 8000, currency: 'COP' };
 
 export const CARD_NUMBER_LENGTH = 16;
 export const CVC_LENGTH = 3;
-export const MAX_NOTES_LENGTH = 200;
+export const MAX_EMAIL_LENGTH = 150;
+
+export const LEGAL_ID_LABEL: Record<LegalIdType, string> = {
+  CC: 'Cédula de ciudadanía',
+  CE: 'Cédula de extranjería',
+  NIT: 'NIT',
+  PP: 'Pasaporte',
+};
+
+export const LEGAL_ID_TYPES: LegalIdType[] = ['CC', 'CE', 'NIT', 'PP'];
 
 export const CARD_BRAND_LABEL: Record<CardBrand, string> = {
   VISA: 'VISA',
   MASTERCARD: 'MasterCard',
 };
 
-export const EMPTY_CARD_FORM: CardForm = { number: '', holder: '', expiry: '', cvc: '' };
+export const EMPTY_CARD_FORM: CardForm = {
+  number: '',
+  holder: '',
+  legalIdType: '',
+  legalId: '',
+  expiry: '',
+  cvc: '',
+};
 
 export const EMPTY_DELIVERY_FORM: DeliveryForm = {
   fullName: '',
@@ -56,10 +76,16 @@ export const EMPTY_DELIVERY_FORM: DeliveryForm = {
   address: '',
   city: '',
   department: '',
-  notes: '',
 };
 
-export const CARD_FIELDS: (keyof CardForm)[] = ['number', 'holder', 'expiry', 'cvc'];
+export const CARD_FIELDS: (keyof CardForm)[] = [
+  'number',
+  'holder',
+  'legalIdType',
+  'legalId',
+  'expiry',
+  'cvc',
+];
 
 export const DELIVERY_FIELDS: (keyof DeliveryForm)[] = [
   'fullName',
@@ -68,7 +94,6 @@ export const DELIVERY_FIELDS: (keyof DeliveryForm)[] = [
   'address',
   'city',
   'department',
-  'notes',
 ];
 
 const digitsOf = (value: string): string => value.replace(/\D/g, '');
@@ -99,11 +124,33 @@ export function isLuhnValid(number: string): boolean {
   return sum % 10 === 0;
 }
 
-const HOLDER_PATTERN = /^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ ]{2,60}$/;
+const HOLDER_PATTERN = /^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ ]{5,60}$/;
 const EXPIRY_PATTERN = /^(\d{2})\/(\d{2})$/;
 const CVC_PATTERN = /^\d{3}$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_PATTERN = /^3\d{9}$/;
+
+/** Same rules as the backend. */
+const LEGAL_ID_PATTERNS: Record<LegalIdType, RegExp> = {
+  CC: /^\d{6,10}$/,
+  CE: /^\d{6,10}$/,
+  NIT: /^\d{9,10}$/,
+  PP: /^[A-Za-z0-9]{5,20}$/,
+};
+
+export const isValidLegalId = (type: LegalIdType, value: string): boolean =>
+  LEGAL_ID_PATTERNS[type].test(value);
+
+/** Drops the characters the type does not accept: letters are only valid in a passport. */
+export function sanitizeLegalId(type: LegalIdType | '', value: string): string {
+  return type === 'PP' || type === ''
+    ? value.replace(/[^A-Za-z0-9]/g, '').slice(0, 20)
+    : digitsOf(value).slice(0, 10);
+}
+
+/** Without a type only an empty number is an error: its format cannot be checked yet. */
+const isLegalIdAccepted = ({ legalIdType, legalId }: CardForm): boolean =>
+  legalIdType === '' ? legalId !== '' : isValidLegalId(legalIdType, legalId);
 
 function cardNumberError(number: string): string | undefined {
   const digits = digitsOf(number);
@@ -139,6 +186,8 @@ export function validateCard(card: CardForm, now: Date): FieldErrors<CardForm> {
   if (!HOLDER_PATTERN.test(card.holder.trim())) {
     errors.holder = 'Escribe el nombre como aparece en la tarjeta';
   }
+  if (card.legalIdType === '') errors.legalIdType = 'Elige el tipo de identificación';
+  if (!isLegalIdAccepted(card)) errors.legalId = 'Número de identificación inválido';
   const expiry = expiryError(card.expiry, now);
   if (expiry) errors.expiry = expiry;
   if (!CVC_PATTERN.test(card.cvc)) errors.cvc = 'CVC inválido';
@@ -148,12 +197,14 @@ export function validateCard(card: CardForm, now: Date): FieldErrors<CardForm> {
 export function validateDelivery(delivery: DeliveryForm): FieldErrors<DeliveryForm> {
   const errors: FieldErrors<DeliveryForm> = {};
   if (!lengthBetween(delivery.fullName, 3, 80)) errors.fullName = 'Escribe tu nombre completo';
-  if (!EMAIL_PATTERN.test(delivery.email.trim())) errors.email = 'Email inválido';
+  const email = delivery.email.trim();
+  if (!EMAIL_PATTERN.test(email) || email.length > MAX_EMAIL_LENGTH) {
+    errors.email = 'Email inválido';
+  }
   if (!PHONE_PATTERN.test(delivery.phone.trim())) errors.phone = 'Teléfono celular de 10 dígitos';
   if (!lengthBetween(delivery.address, 5, 120)) errors.address = 'Escribe la dirección de entrega';
   if (!lengthBetween(delivery.city, 2, 60)) errors.city = 'Escribe la ciudad';
   if (!lengthBetween(delivery.department, 2, 60)) errors.department = 'Escribe el departamento';
-  if (delivery.notes.length > MAX_NOTES_LENGTH) errors.notes = 'Máximo 200 caracteres';
   return errors;
 }
 

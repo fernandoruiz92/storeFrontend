@@ -79,14 +79,6 @@
   color: var(--color-text-muted);
 }
 
-.notice {
-  padding: var(--space-3);
-  font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
-  background: var(--color-bg);
-  border-radius: var(--radius-sm);
-}
-
 .actions {
   display: flex;
   flex-direction: column;
@@ -108,14 +100,8 @@
   border: 0;
 }
 
-.primary:hover:not(:disabled) {
+.primary:hover {
   background: var(--color-primary-hover);
-}
-
-.primary:disabled {
-  color: var(--color-disabled-text);
-  cursor: not-allowed;
-  background: var(--color-disabled-bg);
 }
 
 .secondary {

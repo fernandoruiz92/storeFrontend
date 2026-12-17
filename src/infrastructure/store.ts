@@ -22,7 +22,7 @@ export type RootState = ReturnType<typeof rootReducer>;
 
 /**
  * Whitelist: only checkout is persisted. Product stock is fetched fresh on every load, and
- * payment (the card draft) stays in memory so card data never reaches localStorage.
+ * payment (card draft, identification and result) stays in memory so it never reaches localStorage.
  */
 const PERSISTED_SLICES: PersistedSlices<RootState> = {
   checkout: isCheckoutState,

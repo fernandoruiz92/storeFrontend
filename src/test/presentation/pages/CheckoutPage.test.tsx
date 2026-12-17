@@ -1,17 +1,27 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EMPTY_CARD_FORM } from '@domain/payment';
+import { Result } from '@domain/result';
 import { LocalStorageAdapter } from '@infrastructure/local-storage.adapter';
 import { appRoutes } from '@presentation/App';
 import { CheckoutPage } from '@presentation/pages/CheckoutPage';
 import type { CheckoutStep } from '@presentation/state/checkout.slice';
-import { buildCard, buildDelivery, buildProduct } from '../../fixtures';
+import {
+  buildCard,
+  buildCheckout,
+  buildDelivery,
+  buildPage,
+  buildPayment,
+  buildProduct,
+  buildTransaction,
+  TRANSACTION_ID,
+} from '../../fixtures';
 import { MemoryStorage } from '../../memory-storage';
 import { renderWithProviders } from '../../render-with-providers';
 import { createTestContainer } from '../../test-container';
 
 // Same key the persistence middleware uses. Presentation code never imports infrastructure.
-const PERSISTENCE_KEY = 'store:v3';
+const PERSISTENCE_KEY = 'store:v4';
 
 const product = buildProduct({ name: 'Camisa azul', price: { amount: 89_900, currency: 'COP' } });
 const delivery = buildDelivery();
@@ -19,14 +29,14 @@ const card = buildCard();
 
 function storageWith(checkout: unknown) {
   const storage = new MemoryStorage();
-  storage.save(PERSISTENCE_KEY, { version: 3, state: { checkout } });
+  storage.save(PERSISTENCE_KEY, { version: 4, state: { checkout } });
   return storage;
 }
 
 /** Simulates a reload: the store is rebuilt from storage, so the card starts empty. */
 function reloadAt(step: CheckoutStep) {
   const dependencies = createTestContainer({
-    storage: storageWith({ selectedProduct: product, delivery, step }),
+    storage: storageWith(buildCheckout({ selectedProduct: product, delivery, step })),
   });
   return renderWithProviders(null, { routes: appRoutes, route: '/checkout', dependencies });
 }
@@ -38,9 +48,9 @@ describe('CheckoutPage', () => {
     expect(await screen.findByRole('heading', { name: 'Productos' })).toBeInTheDocument();
   });
 
-  it('shows the product restored from store:v3 without calling the repository', () => {
+  it('shows the product restored from store:v4 without calling the repository', () => {
     const dependencies = createTestContainer({
-      storage: storageWith({ selectedProduct: product, delivery, step: 'idle' }),
+      storage: storageWith(buildCheckout({ selectedProduct: product, delivery })),
     });
     renderWithProviders(null, { routes: appRoutes, route: '/checkout', dependencies });
 
@@ -61,7 +71,11 @@ describe('CheckoutPage', () => {
     renderWithProviders(<CheckoutPage />, {
       route: '/checkout',
       preloadedState: {
-        checkout: { selectedProduct: { ...product, stock: 0 }, delivery, step: 'idle' },
+        checkout: buildCheckout({
+          selectedProduct: { ...product, stock: 0 },
+          delivery,
+          step: 'idle',
+        }),
       },
     });
     expect(screen.getByRole('button', { name: 'Pagar con tarjeta de crédito' })).toBeDisabled();
@@ -71,7 +85,9 @@ describe('CheckoutPage', () => {
     const user = userEvent.setup();
     const { store } = renderWithProviders(<CheckoutPage />, {
       route: '/checkout',
-      preloadedState: { checkout: { selectedProduct: product, delivery, step: 'idle' } },
+      preloadedState: {
+        checkout: buildCheckout({ selectedProduct: product, delivery, step: 'idle' }),
+      },
     });
     await user.click(screen.getByRole('button', { name: 'Pagar con tarjeta de crédito' }));
     expect(store.getState().checkout.step).toBe('form');
@@ -116,8 +132,8 @@ describe('CheckoutPage', () => {
     renderWithProviders(<CheckoutPage />, {
       route: '/checkout',
       preloadedState: {
-        checkout: { selectedProduct: product, delivery, step: 'summary' },
-        payment: { card },
+        checkout: buildCheckout({ selectedProduct: product, delivery, step: 'summary' }),
+        payment: buildPayment({ card }),
       },
     });
     expect(screen.getByRole('dialog', { name: 'Resumen del pago' })).toBeInTheDocument();
@@ -129,8 +145,8 @@ describe('CheckoutPage', () => {
       routes: appRoutes,
       route: '/',
       preloadedState: {
-        checkout: { selectedProduct: product, delivery, step: 'summary' },
-        payment: { card },
+        checkout: buildCheckout({ selectedProduct: product, delivery, step: 'summary' }),
+        payment: buildPayment({ card }),
       },
     });
     const [firstButton] = await screen.findAllByRole('button', { name: 'Pagar' });
@@ -143,25 +159,116 @@ describe('CheckoutPage', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('never writes card data to localStorage["store:v3"]', async () => {
+  it('never writes card data to localStorage["store:v4"]', async () => {
     const user = userEvent.setup();
     const dependencies = createTestContainer({ storage: new LocalStorageAdapter() });
     renderWithProviders(<CheckoutPage />, {
       route: '/checkout',
       dependencies,
-      preloadedState: { checkout: { selectedProduct: product, delivery, step: 'idle' } },
+      preloadedState: {
+        checkout: buildCheckout({ selectedProduct: product, delivery, step: 'idle' }),
+      },
     });
     await user.click(screen.getByRole('button', { name: 'Pagar con tarjeta de crédito' }));
     await user.type(screen.getByLabelText('Número de tarjeta'), '5555555555554444');
     await user.type(screen.getByLabelText('Titular'), 'Pedro Pérez');
     await user.type(screen.getByLabelText('Vencimiento (MM/AA)'), '1134');
     await user.type(screen.getByLabelText('CVC'), '987');
-    await user.type(screen.getByLabelText('Notas (opcional)'), 'Portería');
+    await user.selectOptions(screen.getByLabelText('Tipo de identificación'), 'PP');
+    await user.type(screen.getByLabelText('Número de identificación'), 'XK998877');
+    await user.clear(screen.getByLabelText('Ciudad'));
+    await user.type(screen.getByLabelText('Ciudad'), 'Pasto');
 
     const saved = window.localStorage.getItem(PERSISTENCE_KEY);
-    expect(saved).toContain('Portería');
-    for (const value of ['5555555555554444', '4444', 'Pedro Pérez', '11/34', '987']) {
+    expect(saved).toContain('Pasto');
+    for (const value of [
+      '5555555555554444',
+      '4444',
+      'Pedro Pérez',
+      '11/34',
+      '987',
+      'XK998877',
+      'PP',
+    ]) {
       expect(saved).not.toContain(value);
     }
+  });
+
+  it('links back to the page and search the product was chosen from', () => {
+    renderWithProviders(<CheckoutPage />, {
+      route: '/checkout',
+      preloadedState: {
+        checkout: buildCheckout({ selectedProduct: product, catalogSearch: '?page=2' }),
+      },
+    });
+    expect(screen.getByRole('link', { name: 'Volver al catálogo' })).toHaveAttribute(
+      'href',
+      '/?page=2',
+    );
+  });
+
+  it('pays, saves the id before the POST and returns to the catalog with fresh stock', async () => {
+    const user = userEvent.setup();
+    const storage = new MemoryStorage();
+    let savedBeforePost: unknown;
+    const dependencies = createTestContainer({
+      storage,
+      findPage: jest.fn(async () => Result.ok(buildPage(undefined, { page: 2, totalPages: 3 }))),
+      createTransaction: jest.fn(async () => {
+        savedBeforePost = storage.load(PERSISTENCE_KEY);
+        return Result.ok(buildTransaction({ status: 'APPROVED', deliveryStatus: 'ASSIGNED' }));
+      }),
+    });
+    const { router, store } = renderWithProviders(null, {
+      routes: appRoutes,
+      route: '/checkout',
+      dependencies,
+      preloadedState: {
+        checkout: buildCheckout({
+          selectedProduct: product,
+          catalogSearch: '?page=2&filter=camisa',
+          delivery,
+          step: 'confirm',
+        }),
+        payment: buildPayment({ card }),
+      },
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Confirmar pago' }));
+    const dialog = await screen.findByRole('dialog', { name: '¡Pago aprobado!' });
+    expect(savedBeforePost).toMatchObject({
+      state: { checkout: { step: 'payment', transactionId: TRANSACTION_ID } },
+    });
+    expect(store.getState().payment.card).toEqual(EMPTY_CARD_FORM);
+
+    expect(dependencies.findPage).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: 'Volver al catálogo' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+    expect(router.state.location.search).toBe('?page=2&filter=camisa');
+    await waitFor(() =>
+      expect(dependencies.findPage).toHaveBeenCalledWith({ page: 2, filter: 'camisa' }),
+    );
+    expect(store.getState().checkout).toMatchObject({ selectedProduct: null, transactionId: null });
+  });
+
+  it('resumes the polling after a reload without sending another POST', async () => {
+    const dependencies = createTestContainer({
+      storage: storageWith(
+        buildCheckout({
+          selectedProduct: product,
+          delivery,
+          step: 'payment',
+          transactionId: TRANSACTION_ID,
+        }),
+      ),
+      findTransaction: jest.fn(async () =>
+        Result.ok(buildTransaction({ status: 'APPROVED', deliveryStatus: 'ASSIGNED' })),
+      ),
+    });
+    renderWithProviders(null, { routes: appRoutes, route: '/checkout', dependencies });
+
+    expect(await screen.findByRole('dialog', { name: '¡Pago aprobado!' })).toBeInTheDocument();
+    expect(dependencies.findTransaction).toHaveBeenCalledWith(TRANSACTION_ID);
+    expect(dependencies.createTransaction).not.toHaveBeenCalled();
   });
 });
