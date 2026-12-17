@@ -1,6 +1,10 @@
 import { combineReducers, configureStore } from '@reduxjs/toolkit';
 import type { Container } from '@infrastructure/container';
-import { checkoutReducer, isCheckoutState } from '@presentation/state/checkout.slice';
+import {
+  checkoutReducer,
+  isCheckoutState,
+  paymentReducer,
+} from '@presentation/state/checkout.slice';
 import { productReducer } from '@presentation/state/product.slice';
 import {
   createPersistenceMiddleware,
@@ -11,11 +15,15 @@ import {
 const rootReducer = combineReducers({
   product: productReducer,
   checkout: checkoutReducer,
+  payment: paymentReducer,
 });
 
 export type RootState = ReturnType<typeof rootReducer>;
 
-/** Whitelist: only checkout is persisted. Product stock is fetched fresh on every load. */
+/**
+ * Whitelist: only checkout is persisted. Product stock is fetched fresh on every load, and
+ * payment (the card draft) stays in memory so card data never reaches localStorage.
+ */
 const PERSISTED_SLICES: PersistedSlices<RootState> = {
   checkout: isCheckoutState,
 };

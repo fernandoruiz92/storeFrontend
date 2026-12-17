@@ -13,6 +13,7 @@ import {
   selectProducts,
   selectProductStatus,
 } from '@presentation/state/product.slice';
+import { initialCheckoutState, initialPaymentState } from '@presentation/state/checkout.slice';
 
 const query = { page: 1 };
 const pending = (requestId: string) => fetchProducts.pending(requestId, query);
@@ -146,7 +147,8 @@ describe('product selectors', () => {
   const meta = buildMeta();
   const state = {
     product: { ...initialProductState, items: testProducts, meta, status: 'succeeded' },
-    checkout: { selectedProduct: null },
+    checkout: initialCheckoutState,
+    payment: initialPaymentState,
   } as RootState;
 
   it('select items, meta, status and error', () => {

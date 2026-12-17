@@ -1,0 +1,137 @@
+/* Mobile-first: bottom sheet at 375 px; centered panel from 600 px. */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgb(16 24 40 / 60%);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 100%;
+  max-height: 90vh;
+  padding: var(--space-5) var(--space-4);
+  overflow-y: auto;
+  background: var(--color-surface);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  box-shadow: 0 -4px 20px rgb(16 24 40 / 20%);
+}
+
+.panel:focus {
+  outline: none;
+}
+
+.title {
+  font-size: var(--font-size-lg);
+}
+
+.lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.line {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.line dd {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.productName {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.totalLine,
+.totalRow {
+  padding-top: var(--space-2);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  border-top: 1px solid var(--color-border);
+}
+
+.totalRow {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}
+
+.muted {
+  color: var(--color-text-muted);
+}
+
+.notice {
+  padding: var(--space-3);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  background: var(--color-bg);
+  border-radius: var(--radius-sm);
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.primary,
+.secondary {
+  min-height: var(--touch-target);
+  padding: var(--space-2) var(--space-4);
+  font-weight: var(--font-weight-bold);
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+
+.primary {
+  color: var(--color-on-primary);
+  background: var(--color-primary);
+  border: 0;
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+}
+
+.primary:disabled {
+  color: var(--color-disabled-text);
+  cursor: not-allowed;
+  background: var(--color-disabled-bg);
+}
+
+.secondary {
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+
+@media (min-width: 600px) {
+  .backdrop {
+    align-items: center;
+    padding: var(--space-5);
+  }
+
+  .panel {
+    max-width: 480px;
+    border-radius: var(--radius-md);
+  }
+}
