@@ -92,8 +92,10 @@ export function ProductListPage() {
   // Every change of page or filter in the URL requests that page.
   useEffect(loadProducts, [loadProducts]);
 
+  const currentPage = page ?? 1;
+
   const handlePay = (product: Product) => {
-    dispatch(selectProduct(product));
+    dispatch(selectProduct({ product, catalogSearch: catalogSearch(currentPage, filter) }));
     navigate('/checkout');
   };
 
@@ -101,8 +103,6 @@ export function ProductListPage() {
     setSearchText('');
     goTo(1, '', true);
   };
-
-  const currentPage = page ?? 1;
 
   return (
     <section className={styles.page} aria-labelledby="catalog-title">

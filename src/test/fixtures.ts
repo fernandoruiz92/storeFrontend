@@ -1,5 +1,14 @@
 import type { CardForm, DeliveryForm } from '@domain/payment';
 import type { Page, PageMeta, Product } from '@domain/product';
+import type { Transaction } from '@domain/transaction';
+import {
+  type CheckoutState,
+  initialCheckoutState,
+  initialPaymentState,
+  type PaymentState,
+} from '@presentation/state/checkout.slice';
+
+export const TRANSACTION_ID = '3f0c8a52-7d0e-4c55-9b1a-2f6f0a7f1c11';
 
 export function buildProduct(overrides: Partial<Product> = {}): Product {
   return {
@@ -35,6 +44,8 @@ export function buildCard(overrides: Partial<CardForm> = {}): CardForm {
   return {
     number: '4242424242424242',
     holder: 'Ana María Núñez',
+    legalIdType: 'CC',
+    legalId: '1020304050',
     expiry: '12/35',
     cvc: '123',
     ...overrides,
@@ -49,7 +60,28 @@ export function buildDelivery(overrides: Partial<DeliveryForm> = {}): DeliveryFo
     address: 'Calle 10 # 20-30',
     city: 'Medellín',
     department: 'Antioquia',
-    notes: '',
     ...overrides,
   };
+}
+
+export function buildTransaction(overrides: Partial<Transaction> = {}): Transaction {
+  return {
+    id: TRANSACTION_ID,
+    reference: 'TX-20261217-AB12CD34',
+    status: 'PENDING',
+    statusMessage: null,
+    total: { amount: 100_900, currency: 'COP' },
+    cardBrand: 'VISA',
+    cardLastFour: '4242',
+    deliveryStatus: 'PENDING',
+    ...overrides,
+  };
+}
+
+export function buildCheckout(overrides: Partial<CheckoutState> = {}): CheckoutState {
+  return { ...initialCheckoutState, ...overrides };
+}
+
+export function buildPayment(overrides: Partial<PaymentState> = {}): PaymentState {
+  return { ...initialPaymentState, ...overrides };
 }

@@ -15,7 +15,7 @@ const dto = {
 const meta = { page: 1, limit: 5, totalItems: 1, totalPages: 1 };
 
 function httpReturning(result: Awaited<ReturnType<HttpClient['get']>>): HttpClient {
-  return { get: jest.fn().mockResolvedValue(result) };
+  return { get: jest.fn().mockResolvedValue(result), post: jest.fn() };
 }
 
 describe('HttpProductRepository', () => {

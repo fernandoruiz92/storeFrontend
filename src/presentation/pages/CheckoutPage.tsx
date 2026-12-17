@@ -3,11 +3,13 @@ import { Link, Navigate } from 'react-router-dom';
 import { hasErrors, validateCard } from '@domain/payment';
 import { isAvailable } from '@domain/product';
 import { PaymentFormModal } from '../components/PaymentFormModal';
+import { PaymentResult } from '../components/PaymentResult';
 import { PaymentSummary } from '../components/PaymentSummary';
 import { formatMoney } from '../format-money';
 import { useAppDispatch, useAppSelector } from '../hooks';
 import {
   selectCard,
+  selectCatalogSearch,
   selectCheckoutStep,
   selectSelectedProduct,
   setCheckoutStep,
@@ -17,13 +19,15 @@ import styles from './CheckoutPage.module.css';
 
 /**
  * Shows the copy of the selected product kept in the checkout slice (persisted, so it survives
- * a reload) and drives the card payment flow: form modal, summary and confirmation.
+ * a reload) and drives the card payment flow: form modal, summary, confirmation and result.
+ * Without a product it goes back to the catalog, on the page and search it was chosen from.
  */
 export function CheckoutPage() {
   const dispatch = useAppDispatch();
   const product = useAppSelector(selectSelectedProduct);
   const step = useAppSelector(selectCheckoutStep);
   const card = useAppSelector(selectCard);
+  const catalog = { pathname: '/', search: useAppSelector(selectCatalogSearch) };
   const payButtonRef = useRef<HTMLButtonElement>(null);
   const previousStep = useRef(step);
 
@@ -46,7 +50,7 @@ export function CheckoutPage() {
   }, [step]);
 
   if (!product) {
-    return <Navigate to="/" replace />;
+    return <Navigate to={catalog} replace />;
   }
 
   return (
@@ -78,10 +82,11 @@ export function CheckoutPage() {
         >
           Pagar con tarjeta de crédito
         </button>
-        <Link to="/">Volver al catálogo</Link>
+        <Link to={catalog}>Volver al catálogo</Link>
       </div>
       {step === 'form' && <PaymentFormModal />}
       {showSummary && <PaymentSummary />}
+      {step === 'payment' && <PaymentResult />}
     </section>
   );
 }

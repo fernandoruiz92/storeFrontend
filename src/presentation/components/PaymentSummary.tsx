@@ -13,6 +13,7 @@ import {
   selectDelivery,
   selectSelectedProduct,
   setCheckoutStep,
+  startPayment,
 } from '../state/checkout.slice';
 import styles from './PaymentSummary.module.css';
 
@@ -71,11 +72,12 @@ export function PaymentSummary() {
               <span>Total</span>
               <span>{total}</span>
             </p>
-            <p className={styles.notice}>
-              La conexión con la pasarela de pagos llegará en la siguiente versión.
-            </p>
             <div className={styles.actions}>
-              <button type="button" className={styles.primary} disabled>
+              <button
+                type="button"
+                className={styles.primary}
+                onClick={() => dispatch(startPayment())}
+              >
                 Confirmar pago
               </button>
               <button

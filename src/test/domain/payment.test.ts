@@ -4,7 +4,10 @@ import {
   detectCardBrand,
   hasErrors,
   isLuhnValid,
+  isValidLegalId,
   maskCardNumber,
+  EMPTY_CARD_FORM,
+  sanitizeLegalId,
   SHIPPING_FEE,
   validateCard,
   validateDelivery,
@@ -75,8 +78,10 @@ describe('validateCard', () => {
 
   it.each([
     ['Ana María Núñez', undefined],
-    ['Al', undefined],
-    ['A', 'Escribe el nombre como aparece en la tarjeta'],
+    ['Ana P', undefined],
+    ['A'.repeat(60), undefined],
+    ['Anaí', 'Escribe el nombre como aparece en la tarjeta'],
+    ['  Ana  ', 'Escribe el nombre como aparece en la tarjeta'],
     ['', 'Escribe el nombre como aparece en la tarjeta'],
     ['Ana 123', 'Escribe el nombre como aparece en la tarjeta'],
     ['A'.repeat(61), 'Escribe el nombre como aparece en la tarjeta'],
@@ -107,18 +112,65 @@ describe('validateCard', () => {
     expect(validateCard(buildCard({ cvc }), NOW).cvc).toBe(error);
   });
 
+  it('reports a number that does not match its type', () => {
+    const errors = validateCard(buildCard({ legalIdType: 'NIT', legalId: '12345678' }), NOW);
+    expect(errors).toEqual({ legalId: 'Número de identificación inválido' });
+  });
+
+  it('only asks for the type when the number is written without one', () => {
+    const errors = validateCard(buildCard({ legalIdType: '', legalId: '1020304050' }), NOW);
+    expect(errors).toEqual({ legalIdType: 'Elige el tipo de identificación' });
+  });
+
   it('reports every field of an empty card', () => {
-    expect(validateCard({ number: '', holder: '', expiry: '', cvc: '' }, NOW)).toEqual({
+    expect(validateCard(EMPTY_CARD_FORM, NOW)).toEqual({
       number: 'Número de tarjeta inválido',
       holder: 'Escribe el nombre como aparece en la tarjeta',
+      legalIdType: 'Elige el tipo de identificación',
+      legalId: 'Número de identificación inválido',
       expiry: 'Fecha inválida',
       cvc: 'CVC inválido',
     });
   });
 });
 
+describe('isValidLegalId', () => {
+  it.each([
+    ['CC', '12345', false],
+    ['CC', '123456', true],
+    ['CC', '1234567890', true],
+    ['CC', '12345678901', false],
+    ['CE', '12345', false],
+    ['CE', '123456', true],
+    ['CE', '1234567890', true],
+    ['CE', '12345678901', false],
+    ['NIT', '12345678', false],
+    ['NIT', '123456789', true],
+    ['NIT', '1234567890', true],
+    ['NIT', '900123456-7', false],
+    ['PP', 'AB12', false],
+    ['PP', 'AB123', true],
+    ['PP', 'A'.repeat(20), true],
+    ['PP', 'A'.repeat(21), false],
+  ] as const)('%s %p is %p', (type, value, valid) => {
+    expect(isValidLegalId(type, value)).toBe(valid);
+  });
+});
+
+describe('sanitizeLegalId', () => {
+  it.each([
+    ['CC', '1.020-304 050999', '1020304050'],
+    ['NIT', '900123456-7', '9001234567'],
+    ['PP', 'ab-12 3ñ', 'ab123'],
+    ['PP', 'A'.repeat(25), 'A'.repeat(20)],
+    ['', 'AB 12', 'AB12'],
+  ] as const)('%p %p becomes %p', (type, value, expected) => {
+    expect(sanitizeLegalId(type, value)).toBe(expected);
+  });
+});
+
 describe('validateDelivery', () => {
-  it('accepts a valid delivery with empty notes', () => {
+  it('accepts a valid delivery', () => {
     expect(validateDelivery(buildDelivery())).toEqual({});
   });
 
@@ -130,6 +182,8 @@ describe('validateDelivery', () => {
     ['email', 'ana@correo', 'Email inválido'],
     ['email', 'ana correo.co', 'Email inválido'],
     ['email', '', 'Email inválido'],
+    ['email', `${'a'.repeat(145)}@b.co`, undefined],
+    ['email', `${'a'.repeat(146)}@b.co`, 'Email inválido'],
     ['phone', '3001234567', undefined],
     ['phone', '1234567890', 'Teléfono celular de 10 dígitos'],
     ['phone', '300123456', 'Teléfono celular de 10 dígitos'],
@@ -143,8 +197,6 @@ describe('validateDelivery', () => {
     ['department', 'Valle', undefined],
     ['department', '', 'Escribe el departamento'],
     ['department', 'D'.repeat(61), 'Escribe el departamento'],
-    ['notes', 'N'.repeat(200), undefined],
-    ['notes', 'N'.repeat(201), 'Máximo 200 caracteres'],
   ] as const)('%s %p', (field, value, error) => {
     expect(validateDelivery(buildDelivery({ [field]: value }))[field]).toBe(error);
   });

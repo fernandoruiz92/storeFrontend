@@ -259,6 +259,7 @@ describe('ProductListPage', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/checkout'));
     expect(store.getState().checkout.selectedProduct).toEqual(product);
+    expect(store.getState().checkout.catalogSearch).toBe('?page=2');
     expect(await screen.findByRole('heading', { name: 'Pago con tarjeta' })).toBeInTheDocument();
     expect(screen.getByText('Camisa azul')).toBeInTheDocument();
   });

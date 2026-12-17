@@ -1,9 +1,17 @@
-import { DomainError, NetworkError, NotFoundError, UnexpectedError } from '@domain/errors';
+import {
+  DomainError,
+  NetworkError,
+  NotFoundError,
+  RequestRejectedError,
+  UnexpectedError,
+} from '@domain/errors';
 
 describe('domain errors', () => {
   it.each([
     [new NetworkError(), 'NETWORK_ERROR'],
     [new NotFoundError(), 'NOT_FOUND'],
+    [new RequestRejectedError(), 'REQUEST_REJECTED'],
+    [new RequestRejectedError('CARD_EXPIRED'), 'CARD_EXPIRED'],
     [new UnexpectedError(), 'UNEXPECTED_ERROR'],
   ])('%p has code %s and a default message', (error, code) => {
     expect(error).toBeInstanceOf(DomainError);

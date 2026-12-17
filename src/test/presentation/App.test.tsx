@@ -15,7 +15,7 @@ describe('App', () => {
     expect(await screen.findAllByRole('article')).toHaveLength(2);
   });
 
-  it('starts with the initial state when store:v3 is corrupt', async () => {
+  it('starts with the initial state when store:v4 is corrupt', async () => {
     const storage = new MemoryStorage();
     storage.save(PERSISTENCE_KEY, '{corrupt');
     const container = createTestContainer({ storage });

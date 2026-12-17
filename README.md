@@ -1,9 +1,9 @@
 # storeFrontend
 
-SPA de tienda en React 18 + TypeScript estricto. Muestra un catálogo de productos y prepara el flujo de pago con tarjeta.
+SPA de tienda en React 18 + TypeScript estricto. Muestra un catálogo de productos y cobra con tarjeta a través del backend.
 La aplicación es mobile-first, conserva la selección del usuario al refrescar y tiene cobertura de tests superior al 80 %.
 
-Esta versión (SPEC 01, SPEC 02 y SPEC 03) contiene el esqueleto de arquitectura, el catálogo conectado al backend y el flujo de pago con tarjeta hasta la confirmación:
+Esta versión (SPEC 01 a SPEC 04) contiene el esqueleto de arquitectura, el catálogo conectado al backend y el flujo completo de pago con tarjeta:
 
 - Catálogo en `/` alimentado por `GET /api/v1/products`, con estados de carga (skeleton), error con "Reintentar", vacío y con datos.
 - Paginación Anterior/Siguiente y búsqueda con debounce, ambas guardadas en la URL (`/?page=2&filter=camisa`).
@@ -11,8 +11,8 @@ Esta versión (SPEC 01, SPEC 02 y SPEC 03) contiene el esqueleto de arquitectura
   Las imágenes de producto viven en `public/images/` (WebP 400×300, fotos de Unsplash) y el backend debe devolver
   `imageUrl` como ruta relativa, por ejemplo `/images/teclado.webp`.
 - Botón "Pagar" que guarda una copia del producto elegido y navega a `/checkout`.
-- `/checkout` muestra el producto elegido y abre el flujo de pago: formulario de tarjeta y entrega, resumen con tarifas y confirmación (ver [Flujo de checkout](#flujo-de-checkout)).
-  Sin producto elegido vuelve a `/`. La pasarela de pagos todavía no está conectada.
+- `/checkout` muestra el producto elegido y abre el flujo de pago: formulario de tarjeta y entrega, resumen con tarifas, confirmación, cobro y resultado (ver [Flujo de checkout](#flujo-de-checkout)).
+  Sin producto elegido vuelve al catálogo.
 
 ## Requisitos
 
@@ -50,16 +50,19 @@ src/
 ├── config/                   env.ts (único lector de import.meta.env) y validación (app-env.ts)
 ├── domain/
 │   ├── result.ts             Result<T, E>
-│   ├── errors.ts             DomainError, NetworkError, NotFoundError, UnexpectedError
+│   ├── errors.ts             DomainError, NetworkError, NotFoundError, RequestRejectedError, UnexpectedError
 │   ├── product.ts            Product, Money, ProductQuery, Page<T>, PageMeta, puerto ProductRepository
-│   ├── payment.ts            CardForm, DeliveryForm, validación, marca, Luhn, tarifas y resumen
+│   ├── payment.ts            CardForm, DeliveryForm, identificación, validación, marca, Luhn, tarifas y resumen
+│   ├── transaction.ts        Transaction, NewTransaction, tiempos del sondeo, puerto TransactionRepository
 │   └── ports.ts              StoragePort, HttpClient
 ├── application/
-│   └── get-products.use-case.ts
+│   └── get-products / create-transaction / get-transaction .use-case.ts
 ├── infrastructure/
 │   ├── axios-http-client.ts
 │   ├── product.mapper.ts     ProductDto, ProductPageDto, validación y mappers
 │   ├── http-product.repository.ts
+│   ├── transaction.mapper.ts cuerpo del POST, validación de la respuesta y mapper
+│   ├── http-transaction.repository.ts
 │   ├── local-storage.adapter.ts / persistence.middleware.ts
 │   ├── container.ts          composition root (createContainer)
 │   └── store.ts              createAppStore, RootState, AppDispatch
@@ -67,9 +70,10 @@ src/
 │   ├── App.tsx               App, rutas y layout
 │   ├── DependenciesContext.tsx, hooks.ts, format-money.ts
 │   ├── state/                product.slice.ts (slice + thunk + selectores),
-│   │                         checkout.slice.ts (slices checkout y payment + selectores)
+│   │                         checkout.slice.ts (slices checkout y payment, thunks del pago + selectores)
 │   ├── components/           ProductCard (+ skeleton), CatalogControls (SearchBox + Pagination),
-│   │                         PaymentFormModal (+ CardBrandLogo), PaymentSummary (resumen y confirmación)
+│   │                         PaymentFormModal (+ CardBrandLogo), PaymentSummary (resumen y confirmación),
+│   │                         PaymentResult (progreso, sondeo y resultado)
 │   ├── pages/                ProductListPage, CheckoutPage
 │   └── styles/               tokens.css y global.css
 └── test/                     helpers de test (renderWithProviders, contenedor de test)
@@ -96,11 +100,12 @@ Expone `ok`, `fail`, `isOk`, `isFail`, `map`, `flatMap`, `flatMapAsync`, `mapErr
 
 Los errores de dominio son valores, no excepciones:
 
-| Error             | Código             | Cuándo                       |
-| ----------------- | ------------------ | ---------------------------- |
-| `NetworkError`    | `NETWORK_ERROR`    | sin respuesta, timeout o 5xx |
-| `NotFoundError`   | `NOT_FOUND`        | 404                          |
-| `UnexpectedError` | `UNEXPECTED_ERROR` | cualquier otro caso          |
+| Error                  | Código                                       | Cuándo                                     |
+| ---------------------- | -------------------------------------------- | ------------------------------------------ |
+| `NetworkError`         | `NETWORK_ERROR`                              | sin respuesta, timeout (también 408) o 5xx |
+| `NotFoundError`        | `NOT_FOUND`                                  | 404                                        |
+| `RequestRejectedError` | el `code` del backend, p. ej. `CARD_EXPIRED` | cualquier otro 4xx                         |
+| `UnexpectedError`      | `UNEXPECTED_ERROR`                           | respuesta con forma inválida y otros casos |
 
 ## Inyección de dependencias
 
@@ -108,7 +113,12 @@ Los errores de dominio son valores, no excepciones:
 
 ```ts
 type Container = {
-  useCases: { getProducts: GetProductsUseCase };
+  useCases: {
+    getProducts: GetProductsUseCase;
+    createTransaction: CreateTransactionUseCase;
+    getTransaction: GetTransactionUseCase;
+    generateTransactionId: () => string; // crypto.randomUUID: necesita HTTPS o localhost
+  };
   storage: StoragePort;
 };
 ```
@@ -156,8 +166,29 @@ type ProductPageDto = {
 - `filter` no se envía si está vacío. `GetProductsUseCase` lo recorta con `trim` y lo limita a 200 caracteres.
 - `product.mapper.ts` valida la respuesta completa (`isProductPageDto`): `price` entero > 0 y `meta` con enteros
   (`page ≥ 1`, `limit ≥ 1`, `totalItems ≥ 0`, `totalPages ≥ 0`). Cualquier otra forma da `UnexpectedError`.
-- Errores: `400` → `UnexpectedError`; sin respuesta, timeout o `5xx` → `NetworkError`.
+- Errores: `400` → `RequestRejectedError`; sin respuesta, timeout o `5xx` → `NetworkError`.
 - El dominio trabaja en pesos enteros: `Money = { amount, currency: 'COP' }`. `formatMoney` no divide entre 100.
+
+### Contrato HTTP de transacciones
+
+Lo define el backend (`storeBackend`, README, sección "Transacciones de pago con tarjeta"):
+
+- `POST /transactions` crea y cobra. Timeout de 45 s, porque el backend encadena hasta 3 llamadas a Wompi.
+- `GET /transactions/:id` devuelve el estado. Usa el timeout normal.
+
+El cuerpo del `POST` se construye en `transaction.mapper.ts`:
+
+| Campo                                      | Origen                                        |
+| ------------------------------------------ | --------------------------------------------- |
+| `id`                                       | UUID v4 generado al pulsar "Confirmar pago"   |
+| `quantity`, `card.installments`            | siempre `1`                                   |
+| `amounts`                                  | `calculatePaymentSummary(product)`            |
+| `customer.fullName`, `card.cardHolder`     | titular de la tarjeta                         |
+| `customer.legalIdType`, `customer.legalId` | identificación del titular                    |
+| `customer.email`, `customer.phoneNumber`   | email y teléfono de "Entrega"                 |
+| `delivery.*`                               | datos de "Entrega"; `country` es siempre `CO` |
+
+Repetir el `POST` con el mismo `id` nunca cobra dos veces: el backend devuelve la transacción guardada.
 
 #### Levantar el backend en local
 
@@ -196,7 +227,8 @@ El botón está deshabilitado si el producto está agotado (`stock === 0`). El p
 | `idle`    | Solo la página de checkout.                                                                                           |
 | `form`    | Modal "Datos de pago" (`PaymentFormModal`) con las secciones "Tarjeta" y "Entrega".                                   |
 | `summary` | Backdrop "Resumen del pago" (`PaymentSummary`): producto, tarifa base, envío, total, tarjeta enmascarada y dirección. |
-| `confirm` | Mismo backdrop: "Confirma tu pago", total, botón "Confirmar pago" deshabilitado y aviso de la pasarela.               |
+| `confirm` | Mismo backdrop: "Confirma tu pago", total y botón "Confirmar pago", que crea la transacción y cobra.                  |
+| `payment` | Backdrop `PaymentResult`: progreso, sondeo y resultado. `Esc` y el clic en el fondo no hacen nada.                    |
 
 - **Modal:** al abrir, el foco va al número de tarjeta; al cerrar ("Cancelar", la X o `Esc`) vuelve al botón de pago.
   El número se muestra en grupos de 4 (`4242 4242 4242 4242`) junto al logo de la marca (SVG inline de VISA o MasterCard).
@@ -207,25 +239,55 @@ El botón está deshabilitado si el producto está agotado (`stock === 0`). El p
   En la confirmación, "Volver", `Esc` o un clic en el fondo vuelven al resumen.
 - **Conservar lo escrito:** cerrar el modal o el resumen no borra nada. Elegir otro producto en el catálogo vacía la tarjeta, conserva la entrega y deja el flujo cerrado.
 - **Refresco:** la tarjeta no se persiste. Tras recargar en el resumen o en la confirmación, `CheckoutPage` vuelve al modal con la entrega precargada y la tarjeta vacía.
-- La pasarela de pagos (tokenización y transacción) y la pantalla de resultado llegarán en la siguiente spec.
+
+### Cobro y resultado
+
+1. "Confirmar pago" genera el `id`, lo guarda en `store:v4` y después envía el `POST`. Un doble clic envía uno solo.
+2. Con un `201` la tarjeta se borra de memoria. Si la transacción sigue `PENDING`, se consulta cada 3 s durante un máximo de 60 s.
+3. Una caída de red, un timeout o un 5xx del `POST` no se muestran como fallo: pudo haber cobro, así que se consulta el mismo `id`.
+4. Recargar la página durante el pago retoma el sondeo, sin enviar otro `POST`.
+
+| Situación                               | Título                                         | Acciones                                    |
+| --------------------------------------- | ---------------------------------------------- | ------------------------------------------- |
+| `POST` en curso o transacción `PENDING` | "Procesando tu pago…"                          | ninguna                                     |
+| `APPROVED`                              | "¡Pago aprobado!"                              | "Volver al catálogo"; vuelve solo a los 8 s |
+| `APPROVED` con la entrega `CANCELLED`   | "Pago aprobado, pero sin unidades disponibles" | "Volver al catálogo"                        |
+| `DECLINED` o `VOIDED`                   | "Pago rechazado"                               | "Intentar de nuevo" y "Volver al catálogo"  |
+| `ERROR`                                 | "No pudimos procesar el pago"                  | "Intentar de nuevo" y "Volver al catálogo"  |
+| 60 s sin estado final                   | "Tu pago sigue en proceso"                     | "Consultar de nuevo" y "Volver al catálogo" |
+| el `POST` responde 4xx                  | "No pudimos iniciar el pago"                   | "Editar datos" y "Volver al catálogo"       |
+| tres `404` seguidos al consultar        | "El pago no llegó a iniciarse"                 | "Intentar de nuevo" y "Volver al catálogo"  |
+
+- Solo "El pago no llegó a iniciarse" reintenta con el mismo `id`. Los demás reintentos generan uno nuevo.
+- "Volver al catálogo" conserva la página y la búsqueda de origen (`catalogSearch`) y pide el stock de nuevo.
 
 ### Reglas de validación
 
 Funciones puras en `src/domain/payment.ts` (`validateCard(card, now)` y `validateDelivery(delivery)`). Devuelven `{}` si todo es válido.
 
-| Campo        | Regla                                                    | Mensaje de error                                                  |
-| ------------ | -------------------------------------------------------- | ----------------------------------------------------------------- |
-| Número       | 16 dígitos, Luhn válido y marca VISA o MasterCard        | "Número de tarjeta inválido" o "Solo aceptamos VISA o MasterCard" |
-| Titular      | 2–60 caracteres, solo letras (con tildes y ñ) y espacios | "Escribe el nombre como aparece en la tarjeta"                    |
-| Vencimiento  | `MM/AA`, mes 01–12, no anterior al mes actual            | "Fecha inválida" o "La tarjeta está vencida"                      |
-| CVC          | exactamente 3 dígitos                                    | "CVC inválido"                                                    |
-| Nombre       | 3–80 caracteres tras `trim`                              | "Escribe tu nombre completo"                                      |
-| Email        | formato `algo@dominio.tld`                               | "Email inválido"                                                  |
-| Teléfono     | `^3\d{9}$` (celular colombiano)                          | "Teléfono celular de 10 dígitos"                                  |
-| Dirección    | 5–120 caracteres tras `trim`                             | "Escribe la dirección de entrega"                                 |
-| Ciudad       | 2–60 caracteres tras `trim`                              | "Escribe la ciudad"                                               |
-| Departamento | 2–60 caracteres tras `trim`                              | "Escribe el departamento"                                         |
-| Notas        | opcional, máx. 200 caracteres                            | "Máximo 200 caracteres"                                           |
+| Campo         | Regla                                                    | Mensaje de error                                                  |
+| ------------- | -------------------------------------------------------- | ----------------------------------------------------------------- |
+| Número        | 16 dígitos, Luhn válido y marca VISA o MasterCard        | "Número de tarjeta inválido" o "Solo aceptamos VISA o MasterCard" |
+| Titular       | 5–60 caracteres, solo letras (con tildes y ñ) y espacios | "Escribe el nombre como aparece en la tarjeta"                    |
+| Tipo de id.   | obligatorio: `CC`, `CE`, `NIT` o `PP`                    | "Elige el tipo de identificación"                                 |
+| Número de id. | según el tipo (tabla siguiente)                          | "Número de identificación inválido"                               |
+| Vencimiento   | `MM/AA`, mes 01–12, no anterior al mes actual            | "Fecha inválida" o "La tarjeta está vencida"                      |
+| CVC           | exactamente 3 dígitos                                    | "CVC inválido"                                                    |
+| Nombre        | 3–80 caracteres tras `trim`                              | "Escribe tu nombre completo"                                      |
+| Email         | formato `algo@dominio.tld`, máx. 150 caracteres          | "Email inválido"                                                  |
+| Teléfono      | `^3\d{9}$` (celular colombiano)                          | "Teléfono celular de 10 dígitos"                                  |
+| Dirección     | 5–120 caracteres tras `trim`                             | "Escribe la dirección de entrega"                                 |
+| Ciudad        | 2–60 caracteres tras `trim`                              | "Escribe la ciudad"                                               |
+| Departamento  | 2–60 caracteres tras `trim`                              | "Escribe el departamento"                                         |
+
+La identificación es la del titular de la tarjeta, con las mismas reglas que el backend. Cambiar el tipo borra el número.
+
+| Tipo  | Etiqueta              | Formato                   |
+| ----- | --------------------- | ------------------------- |
+| `CC`  | Cédula de ciudadanía  | 6 a 10 dígitos            |
+| `CE`  | Cédula de extranjería | 6 a 10 dígitos            |
+| `NIT` | NIT                   | 9 o 10 dígitos, sin guion |
+| `PP`  | Pasaporte             | 5 a 20 letras o dígitos   |
 
 Marca: VISA empieza por `4`; MasterCard por `51`–`55` o `2221`–`2720`. Cualquier otro prefijo no se acepta.
 
@@ -247,13 +309,14 @@ Tienen formato real y no son tarjetas reales.
 
 | Marca                | Número                | Resultado                          |
 | -------------------- | --------------------- | ---------------------------------- |
-| VISA                 | `4242 4242 4242 4242` | válida                             |
+| VISA                 | `4242 4242 4242 4242` | válida; aprobada en Wompi sandbox  |
+| VISA                 | `4111 1111 1111 1111` | válida; rechazada en Wompi sandbox |
 | MasterCard           | `5555 5555 5555 4444` | válida                             |
 | MasterCard (serie 2) | `2223 0031 2200 3222` | válida                             |
 | Inválida (Luhn)      | `4242 4242 4242 4241` | "Número de tarjeta inválido"       |
 | American Express     | `3782 822463 10005`   | "Solo aceptamos VISA o MasterCard" |
 
-Usa cualquier titular, un vencimiento futuro (p. ej. `12/30`) y un CVC de 3 dígitos.
+Usa cualquier titular de al menos 5 letras, una identificación válida, un vencimiento futuro (p. ej. `12/30`) y un CVC de 3 dígitos.
 
 ## Persistencia
 
@@ -261,13 +324,13 @@ El estado sobrevive al refresco del navegador:
 
 - `LocalStorageAdapter` implementa `StoragePort`. Tolera `localStorage` no disponible (modo privado) y JSON corrupto.
 - `persistence.middleware.ts` guarda los slices de la lista blanca tras cada acción que los cambia.
-- Clave: `store:v3`. Formato: `{ "version": 3, "state": { "checkout": { "selectedProduct": { ... }, "delivery": { ... }, "step": "form" } } }`.
+- Clave: `store:v4`. Formato: `{ "version": 4, "state": { "checkout": { "selectedProduct": { ... }, "catalogSearch": "?page=2", "delivery": { ... }, "step": "payment", "transactionId": "…" } } }`.
 - El slice `checkout` guarda una copia completa del producto elegido (`selectedProduct`). Así `/checkout` funciona aunque el producto no esté en la página cargada, y no pide nada al backend.
-  También guarda el borrador de entrega (`delivery`) y el paso del flujo (`step`).
+  También guarda la búsqueda de origen (`catalogSearch`), el borrador de entrega (`delivery`), el paso del flujo (`step`) y el `id` del pago (`transactionId`).
 - Lista blanca: `checkout`. El slice `product` no se persiste: el stock se pide de nuevo en cada carga.
-- **El slice `payment` (borrador de tarjeta) nunca se persiste:** vive solo en memoria. El número, el titular, el vencimiento y el CVC nunca llegan a `localStorage`. Un test lo comprueba.
-- Al arrancar, `createAppStore` rehidrata desde `StoragePort`. Un JSON inválido, otra versión o un `checkout` con forma incorrecta (producto, `delivery` sin sus 7 campos de texto o `step` desconocido) se descartan. La app arranca entonces con el estado inicial y `/checkout` redirige a `/`.
-- Las claves antiguas `store:v1` y `store:v2` ya no se leen. No se borran: son inofensivas.
+- **El slice `payment` (borrador de tarjeta y resultado) nunca se persiste:** vive solo en memoria. El número, el titular, su identificación, el vencimiento y el CVC nunca llegan a `localStorage`. Un test lo comprueba.
+- Al arrancar, `createAppStore` rehidrata desde `StoragePort`. Un JSON inválido, otra versión o un `checkout` con forma incorrecta (producto, `delivery` sin sus 6 campos de texto, `step` desconocido o un paso `payment` sin `transactionId`) se descartan. La app arranca entonces con el estado inicial y `/checkout` redirige a `/`.
+- Las claves antiguas `store:v1`, `store:v2` y `store:v3` ya no se leen. No se borran: son inofensivas.
 
 ## Variables de entorno
 
@@ -298,14 +361,14 @@ Jest no entiende `import.meta`, así que `jest.config.ts` sustituye ese módulo 
 Los tests viven en `src/test/`, replicando la estructura de capas (`src/test/domain/…`, `src/test/presentation/…`), junto a los helpers de test (`*.test.ts` / `*.test.tsx`).
 `jest.environment.cjs` amplía jsdom con las APIs Fetch de Node, que React Router necesita.
 
-Resultado de `npm run test:cov` (25 suites, 310 tests):
+Resultado de `npm run test:cov` (28 suites, 431 tests):
 
 | Métrica    | Cobertura |
 | ---------- | --------- |
-| Sentencias | 99.56 %   |
-| Ramas      | 99.36 %   |
+| Sentencias | 99.25 %   |
+| Ramas      | 98.92 %   |
 | Funciones  | 100 %     |
-| Líneas     | 99.64 %   |
+| Líneas     | 99.35 %   |
 
 Los tests de página montan las rutas con un router en memoria (`initialEntries`) y usan fake timers para el debounce.
 Cubren cada rama de la normalización de la URL, la búsqueda, la paginación y el descarte de respuestas obsoletas.
@@ -313,7 +376,9 @@ Cubren cada rama de la normalización de la URL, la búsqueda, la paginación y 
 Los tests del pago cubren cada regla de validación y cada tarjeta ficticia, los prefijos límite de MasterCard y el vencimiento en el mes actual y en el anterior.
 `validateCard` recibe `now`, y los tests del modal usan fake timers con una fecha fija.
 Los tests de componentes cubren el formato del número, los logos, los errores en blur y al enviar, cada transición de paso, `Esc` y el clic en el fondo.
-Un test escribe una tarjeta con el `LocalStorageAdapter` real y comprueba que `localStorage['store:v3']` no contiene ningún dato de la tarjeta.
+Un test escribe una tarjeta con el `LocalStorageAdapter` real y comprueba que `localStorage['store:v4']` no contiene ningún dato de la tarjeta.
+
+`PaymentResult.test.tsx` usa fake timers y cubre cada fila de la tabla de resultados, el sondeo, los límites de 60 s y de tres 404, y la redirección de 8 s.
 
 Quedan fuera de la medición `main.tsx`, `src/config/env.ts` (solo lee `import.meta.env`), los helpers de `src/test` y los archivos que solo declaran tipos (puertos y DTO).
 

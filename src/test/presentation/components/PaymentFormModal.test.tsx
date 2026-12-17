@@ -3,7 +3,13 @@ import userEvent from '@testing-library/user-event';
 import type { CardForm, DeliveryForm } from '@domain/payment';
 import { EMPTY_CARD_FORM, EMPTY_DELIVERY_FORM } from '@domain/payment';
 import { CheckoutPage } from '@presentation/pages/CheckoutPage';
-import { buildCard, buildDelivery, buildProduct } from '../../fixtures';
+import {
+  buildCard,
+  buildCheckout,
+  buildDelivery,
+  buildPayment,
+  buildProduct,
+} from '../../fixtures';
 import { renderWithProviders } from '../../render-with-providers';
 
 // 15 June 2026: "06/26" is the current month and "05/26" the previous one.
@@ -19,8 +25,8 @@ function renderForm({
   const result = renderWithProviders(<CheckoutPage />, {
     route: '/checkout',
     preloadedState: {
-      checkout: { selectedProduct: product, delivery, step: 'form' },
-      payment: { card },
+      checkout: buildCheckout({ selectedProduct: product, delivery, step: 'form' }),
+      payment: buildPayment({ card }),
     },
   });
   const dialog = screen.getByRole('dialog', { name: 'Datos de pago' });
@@ -55,9 +61,63 @@ describe('PaymentFormModal', () => {
     expect(screen.getByLabelText('Dirección')).toHaveAttribute('autocomplete', 'street-address');
     expect(screen.getByLabelText('Ciudad')).toHaveAttribute('autocomplete', 'address-level2');
     expect(screen.getByLabelText('Departamento')).toHaveAttribute('autocomplete', 'address-level1');
-    const notes = screen.getByLabelText('Notas (opcional)');
-    expect(notes.tagName).toBe('TEXTAREA');
-    expect(notes).toHaveAttribute('maxlength', '200');
+    expect(screen.getByLabelText('Email')).toHaveAttribute('maxlength', '150');
+    expect(screen.queryByLabelText(/Notas/)).not.toBeInTheDocument();
+  });
+
+  it('offers 4 identification types after the holder', () => {
+    renderForm();
+    const type = screen.getByLabelText('Tipo de identificación');
+    const options = within(type)
+      .getAllByRole('option')
+      .filter((o) => !o.hasAttribute('disabled'));
+    expect(options.map((option) => option.textContent)).toEqual([
+      'Cédula de ciudadanía',
+      'Cédula de extranjería',
+      'NIT',
+      'Pasaporte',
+    ]);
+  });
+
+  it('validates the identification for its type and clears it when the type changes', async () => {
+    const { user, store } = renderForm();
+    const type = screen.getByLabelText('Tipo de identificación');
+    const number = screen.getByLabelText('Número de identificación');
+
+    await user.selectOptions(type, 'CC');
+    await user.type(number, '12.a345');
+    await user.tab();
+    expect(number).toHaveValue('12345');
+    expect(number).toHaveAccessibleDescription('Número de identificación inválido');
+    await user.type(number, '6');
+    expect(number).toHaveAttribute('aria-invalid', 'false');
+
+    await user.selectOptions(type, 'PP');
+    expect(number).toHaveValue('');
+    await user.type(number, 'AB123');
+    expect(store.getState().payment.card).toMatchObject({ legalIdType: 'PP', legalId: 'AB123' });
+    expect(number).toHaveAttribute('aria-invalid', 'false');
+  });
+
+  it('rejects a holder of 4 letters', async () => {
+    const { user } = renderForm();
+    await user.type(screen.getByLabelText('Titular'), 'Anaí');
+    await user.tab();
+    expect(screen.getByLabelText('Titular')).toHaveAccessibleDescription(
+      'Escribe el nombre como aparece en la tarjeta',
+    );
+  });
+
+  it('asks for the identification before opening the summary', async () => {
+    const { user, store } = renderForm({
+      card: buildCard({ legalIdType: '', legalId: '' }),
+      delivery: buildDelivery(),
+    });
+    await user.click(screen.getByRole('button', { name: 'Ver resumen' }));
+    expect(screen.getByText('Elige el tipo de identificación')).toBeInTheDocument();
+    expect(screen.getByText('Número de identificación inválido')).toBeInTheDocument();
+    expect(screen.getByLabelText('Tipo de identificación')).toHaveFocus();
+    expect(store.getState().checkout.step).toBe('form');
   });
 
   it('formats the number in groups of 4 and shows the VISA logo', async () => {
@@ -157,6 +217,8 @@ describe('PaymentFormModal', () => {
     for (const message of [
       'Número de tarjeta inválido',
       'Escribe el nombre como aparece en la tarjeta',
+      'Elige el tipo de identificación',
+      'Número de identificación inválido',
       'Fecha inválida',
       'CVC inválido',
       'Escribe tu nombre completo',
@@ -168,7 +230,6 @@ describe('PaymentFormModal', () => {
     ]) {
       expect(screen.getByText(message)).toBeInTheDocument();
     }
-    expect(screen.getByLabelText('Notas (opcional)')).toHaveAttribute('aria-invalid', 'false');
     expect(numberInput()).toHaveFocus();
     expect(store.getState().checkout.step).toBe('form');
   });

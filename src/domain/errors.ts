@@ -15,7 +15,7 @@ export abstract class DomainError {
   }
 }
 
-/** No response, timeout or 5xx. */
+/** No response, timeout (also HTTP 408) or 5xx. */
 export class NetworkError extends DomainError {
   readonly code = 'NETWORK_ERROR';
 
@@ -33,7 +33,18 @@ export class NotFoundError extends DomainError {
   }
 }
 
-/** Any failure that is not a network or not-found error. */
+/** HTTP 4xx other than 404: the server understood the request and refused it. */
+export class RequestRejectedError extends DomainError {
+  /** The code sent by the backend, e.g. "INSUFFICIENT_STOCK". */
+  readonly code: string;
+
+  constructor(code = 'REQUEST_REJECTED', message = 'Ocurrió un error inesperado.') {
+    super(message);
+    this.code = code;
+  }
+}
+
+/** Any failure that is not a network, not-found or rejected error. */
 export class UnexpectedError extends DomainError {
   readonly code = 'UNEXPECTED_ERROR';
 

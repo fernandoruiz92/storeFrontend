@@ -14,4 +14,10 @@ export type QueryParams = Record<string, string | number | undefined>;
 /** Port for HTTP access. Adapters never throw: failures come back as DomainError. */
 export interface HttpClient {
   get<T>(path: string, params?: QueryParams): Promise<Result<T, DomainError>>;
+  /** `timeoutMs` replaces the default timeout for this request. */
+  post<T>(
+    path: string,
+    body: unknown,
+    options?: { timeoutMs?: number },
+  ): Promise<Result<T, DomainError>>;
 }

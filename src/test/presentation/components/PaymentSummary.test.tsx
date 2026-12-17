@@ -4,7 +4,14 @@ import type { CardForm } from '@domain/payment';
 import { PaymentSummary } from '@presentation/components/PaymentSummary';
 import { CheckoutPage } from '@presentation/pages/CheckoutPage';
 import type { CheckoutStep } from '@presentation/state/checkout.slice';
-import { buildCard, buildDelivery, buildProduct } from '../../fixtures';
+import {
+  buildCard,
+  buildCheckout,
+  buildDelivery,
+  buildPayment,
+  buildProduct,
+  TRANSACTION_ID,
+} from '../../fixtures';
 import { renderWithProviders } from '../../render-with-providers';
 
 const product = buildProduct({ name: 'Camisa azul', price: { amount: 89_900, currency: 'COP' } });
@@ -18,8 +25,8 @@ function renderSummary({
   const result = renderWithProviders(<CheckoutPage />, {
     route: '/checkout',
     preloadedState: {
-      checkout: { selectedProduct: product, delivery, step },
-      payment: { card },
+      checkout: buildCheckout({ selectedProduct: product, delivery, step }),
+      payment: buildPayment({ card }),
     },
   });
   return { ...result, user };
@@ -57,19 +64,30 @@ describe('PaymentSummary', () => {
     expect(within(summaryDialog()).getByText(/MasterCard •••• 4444/)).toBeInTheDocument();
   });
 
-  it('"Pagar" opens the confirmation with the total and a disabled "Confirmar pago"', async () => {
+  it('"Pagar" opens the confirmation with the total and "Confirmar pago" enabled', async () => {
     const { user, store } = renderSummary();
     await user.click(screen.getByRole('button', { name: /^Pagar\s\$/ }));
 
     expect(store.getState().checkout.step).toBe('confirm');
     const dialog = screen.getByRole('dialog', { name: 'Confirma tu pago' });
     expect(within(dialog).getByText(/\$\s100\.900/)).toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: 'Confirmar pago' })).toBeDisabled();
-    expect(
-      within(dialog).getByText(
-        'La conexión con la pasarela de pagos llegará en la siguiente versión.',
-      ),
-    ).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Confirmar pago' })).toBeEnabled();
+    expect(within(dialog).queryByText(/pasarela/)).not.toBeInTheDocument();
+  });
+
+  it('"Confirmar pago" sends a single payment, also with a double click', async () => {
+    const { user, store, dependencies } = renderSummary({ step: 'confirm' });
+    await user.dblClick(screen.getByRole('button', { name: 'Confirmar pago' }));
+
+    expect(dependencies.createTransaction).toHaveBeenCalledTimes(1);
+    expect(dependencies.createTransaction).toHaveBeenCalledWith({
+      id: TRANSACTION_ID,
+      product,
+      card: buildCard(),
+      delivery,
+    });
+    expect(store.getState().checkout.step).toBe('payment');
+    expect(screen.getByRole('dialog', { name: 'Procesando tu pago…' })).toBeInTheDocument();
   });
 
   it('"Volver" goes back from the confirmation to the summary', async () => {
@@ -119,8 +137,8 @@ describe('PaymentSummary', () => {
   it('renders nothing without a selected product', () => {
     renderWithProviders(<PaymentSummary />, {
       preloadedState: {
-        checkout: { selectedProduct: null, delivery, step: 'summary' },
-        payment: { card: buildCard() },
+        checkout: buildCheckout({ selectedProduct: null, delivery, step: 'summary' }),
+        payment: buildPayment({ card: buildCard() }),
       },
     });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

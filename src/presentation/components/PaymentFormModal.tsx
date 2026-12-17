@@ -16,7 +16,11 @@ import {
   DELIVERY_FIELDS,
   type DeliveryForm,
   detectCardBrand,
-  MAX_NOTES_LENGTH,
+  LEGAL_ID_LABEL,
+  LEGAL_ID_TYPES,
+  type LegalIdType,
+  MAX_EMAIL_LENGTH,
+  sanitizeLegalId,
   validateCard,
   validateDelivery,
 } from '@domain/payment';
@@ -180,12 +184,15 @@ export function PaymentFormModal() {
     (event: ChangeEvent<HTMLInputElement>) =>
       dispatch(updateCard({ [field]: transform(event.target.value) }));
 
-  const onDelivery =
-    (field: keyof DeliveryForm) => (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-      dispatch(updateDelivery({ [field]: event.target.value }));
+  // Each type has its own format, so changing it clears the number.
+  const onLegalIdType = (event: ChangeEvent<HTMLSelectElement>) =>
+    dispatch(updateCard({ legalIdType: event.target.value as LegalIdType | '', legalId: '' }));
+
+  const onDelivery = (field: keyof DeliveryForm) => (event: ChangeEvent<HTMLInputElement>) =>
+    dispatch(updateDelivery({ [field]: event.target.value }));
 
   const deliveryInput = (
-    field: Exclude<keyof DeliveryForm, 'notes'>,
+    field: keyof DeliveryForm,
     label: string,
     autoComplete: string,
     type = 'text',
@@ -199,6 +206,7 @@ export function PaymentFormModal() {
           type={type}
           inputMode={inputMode}
           autoComplete={autoComplete}
+          maxLength={field === 'email' ? MAX_EMAIL_LENGTH : undefined}
           value={delivery[field]}
           onChange={onDelivery(field)}
           onBlur={touch(field)}
@@ -261,6 +269,44 @@ export function PaymentFormModal() {
                 />
               )}
             </Field>
+            <Field
+              name="legalIdType"
+              label="Tipo de identificación"
+              error={visibleError('legalIdType')}
+            >
+              {(aria) => (
+                <select
+                  {...aria}
+                  className={styles.input}
+                  value={card.legalIdType}
+                  onChange={onLegalIdType}
+                  onBlur={touch('legalIdType')}
+                >
+                  <option value="" disabled>
+                    Elige una opción
+                  </option>
+                  {LEGAL_ID_TYPES.map((type) => (
+                    <option key={type} value={type}>
+                      {LEGAL_ID_LABEL[type]}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+            <Field name="legalId" label="Número de identificación" error={visibleError('legalId')}>
+              {(aria) => (
+                <input
+                  {...aria}
+                  className={styles.input}
+                  type="text"
+                  inputMode={card.legalIdType === 'PP' ? 'text' : 'numeric'}
+                  autoComplete="off"
+                  value={card.legalId}
+                  onChange={onCard('legalId', (value) => sanitizeLegalId(card.legalIdType, value))}
+                  onBlur={touch('legalId')}
+                />
+              )}
+            </Field>
             <div className={styles.row}>
               <Field name="expiry" label="Vencimiento (MM/AA)" error={visibleError('expiry')}>
                 {(aria) => (
@@ -306,19 +352,6 @@ export function PaymentFormModal() {
               {deliveryInput('city', 'Ciudad', 'address-level2')}
               {deliveryInput('department', 'Departamento', 'address-level1')}
             </div>
-            <Field name="notes" label="Notas (opcional)" error={visibleError('notes')}>
-              {(aria) => (
-                <textarea
-                  {...aria}
-                  className={styles.textarea}
-                  rows={3}
-                  maxLength={MAX_NOTES_LENGTH}
-                  value={delivery.notes}
-                  onChange={onDelivery('notes')}
-                  onBlur={touch('notes')}
-                />
-              )}
-            </Field>
           </fieldset>
 
           <div className={styles.actions}>
