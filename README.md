@@ -193,7 +193,7 @@ Repetir el `POST` con el mismo `id` nunca cobra dos veces: el backend devuelve l
 #### Levantar el backend en local
 
 El frontend no tiene modo mock: para `npm run dev` hace falta el backend.
-Arráncalo con `CORS_ORIGINS=http://localhost:5173` para que acepte las peticiones de Vite.
+Acepta peticiones de cualquier origen, así que no hay que configurar CORS.
 
 ## URL del catálogo
 
@@ -343,6 +343,35 @@ Copia `.env.example` a `.env`. `.env` y `.env.local` están en `.gitignore`.
 
 `src/config/env.ts` es el único archivo que lee `import.meta.env`. Valida los valores con `parseEnv` y falla al arrancar si alguno no es válido.
 Jest no entiende `import.meta`, así que `jest.config.ts` sustituye ese módulo por `src/config/env.mock.ts`.
+
+## Despliegue en AWS (Amplify Hosting)
+
+La app es una SPA estática. Amplify la compila y publica por HTTPS con cada push a `main`.
+
+| Archivo          | Qué define                                                                           |
+| ---------------- | ------------------------------------------------------------------------------------ |
+| `amplify.yml`    | Node de `.nvmrc`, `npm ci`, lint, tests y build. Si algo falla, no se publica.       |
+| `customHttp.yml` | Cabeceras de seguridad (incluida la CSP) y caché de un año para `/assets` (con hash) |
+
+1. Publica el backend con HTTPS y comprueba que `https://<API_DOMAIN>/api/v1/health` responde 200. Con HTTP, el navegador bloquea las llamadas por contenido mixto.
+2. En la consola de Amplify: **Create new app** → **GitHub** → autoriza este repositorio → rama `main`. Amplify detecta `amplify.yml`.
+3. Antes del primer despliegue, añade las variables de entorno:
+
+   | Variable               | Valor                         |
+   | ---------------------- | ----------------------------- |
+   | `VITE_API_BASE_URL`    | `https://<API_DOMAIN>/api/v1` |
+   | `VITE_HTTP_TIMEOUT_MS` | `10000` (opcional)            |
+
+4. Despliega y, en **Hosting → Rewrites and redirects**, deja esta única regla. Sin ella, recargar `/checkout` da 404:
+
+   ```json
+   [{ "source": "/<*>", "target": "/index.html", "status": "404-200" }]
+   ```
+
+5. Comprueba que el catálogo carga con imágenes, que recargar `/checkout` funciona y que un pago de prueba termina.
+
+- Las variables `VITE_*` se incrustan al compilar: tras cambiarlas hay que volver a desplegar. Son públicas, así que nunca pongas secretos en ellas.
+- El navegador llama directamente a la API. No la pases por un rewrite de Amplify: el `POST` de un pago puede tardar hasta 45 s y el proxy podría cortarlo antes.
 
 ## Comandos
 

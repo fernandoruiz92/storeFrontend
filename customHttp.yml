@@ -1,0 +1,19 @@
+# Cabeceras HTTP que AWS Amplify Hosting añade a las respuestas.
+customHeaders:
+  - pattern: '**/*'
+    headers:
+      - key: Strict-Transport-Security
+        value: max-age=31536000
+      - key: X-Content-Type-Options
+        value: nosniff
+      - key: X-Frame-Options
+        value: DENY
+      - key: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - key: Content-Security-Policy
+        value: "default-src 'self'; img-src 'self' https: data:; connect-src 'self' https:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+  # Vite pone un hash en el nombre de estos archivos: nunca cambian de contenido.
+  - pattern: 'assets/**'
+    headers:
+      - key: Cache-Control
+        value: public, max-age=31536000, immutable
