@@ -50,7 +50,7 @@ export function ProductCard({ product, onPay }: ProductCardProps) {
           disabled={!available}
           onClick={() => onPay(product)}
         >
-          Pagar con tarjeta
+          Pagar
         </button>
       </div>
     </article>

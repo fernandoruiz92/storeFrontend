@@ -133,7 +133,7 @@ describe('CheckoutPage', () => {
         payment: { card },
       },
     });
-    const [firstButton] = await screen.findAllByRole('button', { name: 'Pagar con tarjeta' });
+    const [firstButton] = await screen.findAllByRole('button', { name: 'Pagar' });
     await user.click(firstButton!);
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/checkout'));

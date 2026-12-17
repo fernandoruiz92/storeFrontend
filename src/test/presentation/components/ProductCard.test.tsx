@@ -34,14 +34,14 @@ describe('ProductCard', () => {
     const onPay = jest.fn();
     const product = buildProduct();
     render(<ProductCard product={product} onPay={onPay} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Pagar con tarjeta' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Pagar' }));
     expect(onPay).toHaveBeenCalledWith(product);
   });
 
   it('disables the button and shows "Agotado" when stock is 0', async () => {
     const onPay = jest.fn();
     render(<ProductCard product={buildProduct({ stock: 0 })} onPay={onPay} />);
-    const button = screen.getByRole('button', { name: 'Pagar con tarjeta' });
+    const button = screen.getByRole('button', { name: 'Pagar' });
     expect(button).toBeDisabled();
     expect(screen.getByText('Agotado')).toBeInTheDocument();
     await userEvent.click(button);

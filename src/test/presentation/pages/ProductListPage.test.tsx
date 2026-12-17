@@ -243,11 +243,11 @@ describe('ProductListPage', () => {
     expect(findPage).toHaveBeenNthCalledWith(2, { page: 2, filter: 'camisa' });
   });
 
-  it('disables "Pagar con tarjeta" for products without stock', async () => {
+  it('disables "Pagar" for products without stock', async () => {
     renderCatalog();
     const cards = await screen.findAllByRole('article');
-    expect(within(cards[0]!).getByRole('button', { name: 'Pagar con tarjeta' })).toBeEnabled();
-    expect(within(cards[1]!).getByRole('button', { name: 'Pagar con tarjeta' })).toBeDisabled();
+    expect(within(cards[0]!).getByRole('button', { name: 'Pagar' })).toBeEnabled();
+    expect(within(cards[1]!).getByRole('button', { name: 'Pagar' })).toBeDisabled();
   });
 
   it('stores the whole product and navigates to /checkout from page 2', async () => {
@@ -255,7 +255,7 @@ describe('ProductListPage', () => {
     const { store, router } = renderCatalog('/?page=2', backend(2, [product]));
     const [card] = await screen.findAllByRole('article');
 
-    await userEvent.click(within(card!).getByRole('button', { name: 'Pagar con tarjeta' }));
+    await userEvent.click(within(card!).getByRole('button', { name: 'Pagar' }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/checkout'));
     expect(store.getState().checkout.selectedProduct).toEqual(product);

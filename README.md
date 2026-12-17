@@ -8,7 +8,9 @@ Esta versión (SPEC 01, SPEC 02 y SPEC 03) contiene el esqueleto de arquitectura
 - Catálogo en `/` alimentado por `GET /api/v1/products`, con estados de carga (skeleton), error con "Reintentar", vacío y con datos.
 - Paginación Anterior/Siguiente y búsqueda con debounce, ambas guardadas en la URL (`/?page=2&filter=camisa`).
 - Cada tarjeta muestra imagen, nombre, SKU, descripción, precio en COP y unidades disponibles.
-- Botón "Pagar con tarjeta" que guarda una copia del producto elegido y navega a `/checkout`.
+  Las imágenes de producto viven en `public/images/` (WebP 400×300, fotos de Unsplash) y el backend debe devolver
+  `imageUrl` como ruta relativa, por ejemplo `/images/teclado.webp`.
+- Botón "Pagar" que guarda una copia del producto elegido y navega a `/checkout`.
 - `/checkout` muestra el producto elegido y abre el flujo de pago: formulario de tarjeta y entrega, resumen con tarifas y confirmación (ver [Flujo de checkout](#flujo-de-checkout)).
   Sin producto elegido vuelve a `/`. La pasarela de pagos todavía no está conectada.
 
