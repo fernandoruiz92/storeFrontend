@@ -1,3 +1,4 @@
+import type { CardForm, DeliveryForm } from '@domain/payment';
 import type { Page, PageMeta, Product } from '@domain/product';
 
 export function buildProduct(overrides: Partial<Product> = {}): Product {
@@ -27,4 +28,28 @@ export function buildPage(
   meta: Partial<PageMeta> = {},
 ): Page<Product> {
   return { items, meta: buildMeta({ totalItems: items.length, ...meta }) };
+}
+
+/** A valid VISA test card. Its expiry is far in the future. */
+export function buildCard(overrides: Partial<CardForm> = {}): CardForm {
+  return {
+    number: '4242424242424242',
+    holder: 'Ana María Núñez',
+    expiry: '12/35',
+    cvc: '123',
+    ...overrides,
+  };
+}
+
+export function buildDelivery(overrides: Partial<DeliveryForm> = {}): DeliveryForm {
+  return {
+    fullName: 'Ana María Núñez',
+    email: 'ana@correo.co',
+    phone: '3001234567',
+    address: 'Calle 10 # 20-30',
+    city: 'Medellín',
+    department: 'Antioquia',
+    notes: '',
+    ...overrides,
+  };
 }

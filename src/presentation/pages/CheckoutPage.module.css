@@ -12,10 +12,38 @@
   font-size: var(--font-size-xl);
 }
 
+.productRow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.image {
+  width: 100%;
+  height: auto;
+  max-height: var(--image-max-height);
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  background: var(--color-skeleton);
+  border-radius: var(--radius-sm);
+}
+
+.productInfo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
 .product {
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-bold);
   overflow-wrap: anywhere;
+}
+
+.price {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
 }
 
 .muted {
@@ -24,12 +52,13 @@
 
 .actions {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: var(--space-3);
-  align-items: center;
+  align-items: stretch;
+  text-align: center;
 }
 
-.retry {
+.payButton {
   min-height: var(--touch-target);
   padding: var(--space-2) var(--space-5);
   font-weight: var(--font-weight-bold);
@@ -38,4 +67,33 @@
   background: var(--color-primary);
   border: 0;
   border-radius: var(--radius-sm);
+  transition: background-color 150ms ease;
+}
+
+.payButton:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+}
+
+.payButton:disabled {
+  color: var(--color-disabled-text);
+  cursor: not-allowed;
+  background: var(--color-disabled-bg);
+}
+
+@media (min-width: 600px) {
+  .productRow {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .image {
+    width: 240px;
+    flex-shrink: 0;
+  }
+
+  .actions {
+    flex-direction: row;
+    align-items: center;
+    text-align: left;
+  }
 }
